@@ -1,5 +1,5 @@
-import { render, screen } from '@testing-library/react';
-import { BrowserRouter } from 'react-router-dom';
+﻿import { render, screen } from '@testing-library/react';
+import { BrowserRouter, MemoryRouter } from 'react-router-dom';
 import App from './App';
 import { WalletProvider } from './WalletContext';
 import { ThemeProvider } from './context/ThemeContext';
@@ -86,16 +86,34 @@ jest.mock('./utils/performanceMonitor', () => ({
   },
 }));
 
-test('renders FreelanceChain brand name', () => {
+const renderApp = (initialEntry = '/') =>
   render(
-    <BrowserRouter>
+    <MemoryRouter initialEntries={[initialEntry]}>
       <ThemeProvider>
         <WalletProvider>
           <App />
         </WalletProvider>
       </ThemeProvider>
-    </BrowserRouter>
+    </MemoryRouter>
   );
+
+test('renders FreelanceChain brand name', () => {
+  renderApp('/');
   const brandElements = screen.getAllByText(/FreelanceChain/i);
   expect(brandElements.length).toBeGreaterThan(0);
+});
+
+test('blocks protected access when auth server configuration is missing', () => {
+  const original = process.env.REACT_APP_AUTH_SERVER_URL;
+  delete process.env.REACT_APP_AUTH_SERVER_URL;
+  try {
+    renderApp('/');
+    expect(
+      screen.getByText(/Secure authentication server is not configured/i)
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Available Balance/i)).not.toBeInTheDocument();
+  } finally {
+    if (original === undefined) delete process.env.REACT_APP_AUTH_SERVER_URL;
+    else process.env.REACT_APP_AUTH_SERVER_URL = original;
+  }
 });
