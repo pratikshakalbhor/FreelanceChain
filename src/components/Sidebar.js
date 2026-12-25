@@ -25,13 +25,13 @@ import { collection, query, where, getDocs } from "firebase/firestore";
 
 
 
-const Sidebar = ({ walletAddress, onDisconnect, isOpen, setIsOpen }) => {
+const Sidebar = ({ walletAddress, isAuthenticated, onDisconnect, isOpen, setIsOpen }) => {
   const { isDark, toggleTheme } = useTheme();
   const { userRole, setUserRole } = useWallet();
   const [appliedCount, setAppliedCount] = useState(0);
 
   useEffect(() => {
-    if (!walletAddress) return;
+    if (!walletAddress || !isAuthenticated) return;
     
     // Check session cache first to avoid redundant Firebase lookups during navigation
     const cached = sessionStorage.getItem(`sidebar_count_${walletAddress}`);
@@ -47,11 +47,12 @@ const Sidebar = ({ walletAddress, onDisconnect, isOpen, setIsOpen }) => {
         setAppliedCount(snap.size);
         sessionStorage.setItem(`sidebar_count_${walletAddress}`, snap.size.toString());
       } catch (e) {
-        console.warn("Sidebar count fail:", e);
+        // Avoid noisy permission errors before auth settles; keep UI functional.
+        console.warn("Sidebar count unavailable:", e?.code || e?.message || e);
       }
     };
     fetchCount();
-  }, [walletAddress]);
+  }, [walletAddress, isAuthenticated]);
 
   const shortenAddress = (addr) => {
     if (!addr || typeof addr !== 'string') return '';
@@ -75,6 +76,7 @@ const Sidebar = ({ walletAddress, onDisconnect, isOpen, setIsOpen }) => {
       hidden: userRole === "client"
     },
     { to: "/categories", icon: <Compass size={18} />, label: "Explore Markets" },
+    { to: "/my-gigs", icon: <Briefcase size={18} />, label: "My Gigs", hidden: userRole === "client" },
     { 
       to: "/my-jobs", 
       icon: <Briefcase size={18} />, 
@@ -241,6 +243,7 @@ const Sidebar = ({ walletAddress, onDisconnect, isOpen, setIsOpen }) => {
       </div>
 
       {/* Wallet + Logout */}
+      {isAuthenticated && (
       <div style={{ padding: "20px 16px", borderTop: `1px solid ${themeStyles.borderColor}`, display: "flex", flexDirection: "column", gap: "12px" }}>
         <div
           onClick={() => {
@@ -283,6 +286,7 @@ const Sidebar = ({ walletAddress, onDisconnect, isOpen, setIsOpen }) => {
           <LogOut size={16} /> Logout
         </button>
       </div>
+      )}
     </div>
   );
 

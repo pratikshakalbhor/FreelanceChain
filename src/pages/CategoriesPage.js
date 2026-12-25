@@ -1,3 +1,4 @@
+/* global BigInt */
 import React, { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { 
@@ -23,7 +24,9 @@ import {
 import "./CategoriesPage.css";
 import { useEscrow } from "../hooks/useEscrow";
 import { useNavigate, useSearchParams } from "react-router-dom";
+import { useWallet } from "../WalletContext";
 import { SUPPORTED_TOKENS } from "../constants";
+import { listPublishedGigs, getStartingPriceStroops, stroopsToXlm, isSafeImageUrl } from "../utils/gigService";
 
 
 const CATEGORIES = [
@@ -40,11 +43,37 @@ const CATEGORIES = [
 
 export default function CategoriesPage() {
   const navigate = useNavigate();
+  const walletCtx = useWallet();
+  const isAuthenticated = !!walletCtx?.isAuthenticated;
+  const authReady = walletCtx?.authReady ?? true;
   const [searchParams, setSearchParams] = useSearchParams();
   const { jobs, loading } = useEscrow();
+  const [gigs, setGigs] = useState([]);
+  const [gigsLoading, setGigsLoading] = useState(false);
+  const [gigsError, setGigsError] = useState("");
+  const [gigsCursor, setGigsCursor] = useState(null);
+  const [gigsHasMore, setGigsHasMore] = useState(false);
+  const [q, setQ] = useState("");
+  const [sort, setSort] = useState("newest");
+  const [minPrice, setMinPrice] = useState("");
+  const [maxPrice, setMaxPrice] = useState("");
+  const [maxDelivery, setMaxDelivery] = useState("");
   
   const categoryParam = searchParams.get('category') || "All Categories";
   const [activeCategory, setActiveCategory] = useState(categoryParam);
+
+  const loadGigs = async (reset = true) => {
+    setGigsLoading(true); setGigsError('');
+    try {
+      const res = await listPublishedGigs({ pageSize: 12, cursor: reset ? null : gigsCursor });
+      const items = Array.isArray(res) ? res : (res.items || []);
+      setGigs((prev) => reset ? items : [...prev, ...items]);
+      setGigsCursor(Array.isArray(res) ? null : res.cursor || null);
+      setGigsHasMore(Array.isArray(res) ? false : !!res.hasMore);
+    } catch (e) { setGigsError(e?.message || 'Failed to load gigs.'); }
+    finally { setGigsLoading(false); }
+  };
+  useEffect(() => { if (authReady && isAuthenticated) loadGigs(true); }, [authReady, isAuthenticated]); // eslint-disable-line
 
   // Sync state with URL
   useEffect(() => {
@@ -117,11 +146,71 @@ export default function CategoriesPage() {
         ))}
       </div>
 
+      <div style={{ marginBottom: 24, background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.06)", borderRadius: 16, padding: 16 }}>
+        <div style={{ display:"flex", justifyContent:"space-between", gap:12, flexWrap:"wrap", alignItems:"center", marginBottom: 12 }}>
+          <h3 style={{ color:'#fff', margin:0 }}>Published Freelancer Gigs</h3>
+          <div style={{ display:"flex", gap:8, flexWrap:"wrap" }}>
+            <input placeholder="Search gigs..." value={q} onChange={(e)=>setQ(e.target.value)} style={{ padding:"8px 10px", borderRadius:8 }} />
+            <input placeholder="Min XLM" value={minPrice} onChange={(e)=>setMinPrice(e.target.value)} style={{ padding:"8px 10px", borderRadius:8, width:90 }} />
+            <input placeholder="Max XLM" value={maxPrice} onChange={(e)=>setMaxPrice(e.target.value)} style={{ padding:"8px 10px", borderRadius:8, width:90 }} />
+            <input placeholder="Max days" value={maxDelivery} onChange={(e)=>setMaxDelivery(e.target.value)} style={{ padding:"8px 10px", borderRadius:8, width:90 }} />
+            <select value={sort} onChange={(e)=>setSort(e.target.value)} style={{ padding:"8px 10px", borderRadius:8 }}>
+              <option value="newest">Newest</option>
+              <option value="price_low">Price: Low to High</option>
+              <option value="price_high">Price: High to Low</option>
+            </select>
+            <button onClick={() => { setQ(""); setMinPrice(""); setMaxPrice(""); setMaxDelivery(""); setSort("newest"); }} style={{ padding:"8px 10px", borderRadius:8 }}>Clear filters</button>
+          </div>
+        </div>
+        <div style={{ fontSize:12, color:"rgba(255,255,255,0.45)", marginBottom:10 }}>Filters apply to loaded published gigs.</div>
+        {gigsLoading && gigs.length === 0 ? <div style={{ color:"rgba(255,255,255,0.5)" }}>Loading gigs...</div> : gigsError ? <div style={{ color:"#f87171" }}>{gigsError}</div> : (() => {
+          const min = minPrice === "" ? null : Number(minPrice);
+          const max = maxPrice === "" ? null : Number(maxPrice);
+          const maxDays = maxDelivery === "" ? null : Number(maxDelivery);
+          const filtered = gigs.filter(g => {
+            if (activeCategory !== "All Categories" && g.category !== activeCategory) return false;
+            if (q.trim() && !`${g.title} ${g.description} ${(g.skills||[]).join(" ")}`.toLowerCase().includes(q.toLowerCase())) return false;
+            const sp = Number(stroopsToXlm(getStartingPriceStroops(g) || "0"));
+            if (min !== null && !Number.isNaN(min) && sp < min) return false;
+            if (max !== null && !Number.isNaN(max) && sp > max) return false;
+            const fastest = Math.min(...((g.packages||[]).map(p => Number(p.deliveryDays || 0)).filter(n=>n>0)), Infinity);
+            if (maxDays !== null && !Number.isNaN(maxDays) && fastest > maxDays) return false;
+            return true;
+          });
+          const sorted = [...filtered].sort((a,b) => {
+            const pa = BigInt(getStartingPriceStroops(a) || "0"); const pb = BigInt(getStartingPriceStroops(b) || "0");
+            if (sort === "price_low") return pa < pb ? -1 : pa > pb ? 1 : 0;
+            if (sort === "price_high") return pa > pb ? -1 : pa < pb ? 1 : 0;
+            return Number(b.updatedAt?.seconds||0) - Number(a.updatedAt?.seconds||0);
+          });
+          if (sorted.length === 0) return <div style={{ color:"rgba(255,255,255,0.5)" }}>No published gigs found for current filters.</div>;
+          return <div>
+            <div style={{ display:"grid", gap:12, gridTemplateColumns:"repeat(auto-fit,minmax(240px,1fr))" }}>{sorted.map((g) => {
+              const sp = getStartingPriceStroops(g);
+              const thumb = isSafeImageUrl(g.thumbnailUrl) ? g.thumbnailUrl : "";
+              return <div key={g.id} style={{ background:"rgba(255,255,255,0.04)", border:"1px solid rgba(255,255,255,0.08)", borderRadius:12, padding:14, color:"#fff" }}>
+                {thumb ? <img src={thumb} alt={g.title} style={{ width:"100%", height:130, objectFit:"cover", borderRadius:8, marginBottom:8 }} onError={(e)=>{ e.currentTarget.style.display='none'; }} /> : <div style={{ width:"100%", height:130, borderRadius:8, marginBottom:8, background:"rgba(99,102,241,0.15)", display:"flex", alignItems:"center", justifyContent:"center", color:"#a5b4fc", fontSize:12 }}>No thumbnail</div>}
+                <div style={{ fontWeight:800, marginBottom:6 }}>{g.title}</div>
+                <div style={{ fontSize:12, opacity:0.7, marginBottom:6 }}>{g.category}</div>
+                <div style={{ fontSize:13, opacity:0.8, marginBottom:8 }}>{(g.description||"").slice(0,90)}{(g.description||"").length>90?"...":""}</div>
+                <div style={{ fontSize:13, marginBottom:8 }}>From <strong>{sp ? stroopsToXlm(sp) : "-"} XLM</strong></div>
+                <button onClick={() => navigate(`/gigs/${g.id}`)} style={{ padding:"8px 10px", borderRadius:8, border:"none", background:"#7c3aed", color:"#fff", cursor:"pointer" }}>View Details</button>
+              </div>;
+            })}</div>
+            <div style={{ marginTop: 12, display:"flex", gap:8, alignItems:"center" }}>
+              {gigsHasMore && <button onClick={() => loadGigs(false)} disabled={gigsLoading} style={{ padding:"8px 10px", borderRadius:8 }}>{gigsLoading ? "Loading..." : "Load more"}</button>}
+              <span style={{ fontSize:12, opacity:0.6 }}>{sorted.length} shown</span>
+            </div>
+          </div>;
+        })()}
+      </div>
+
       {/* Main Grid Section */}
       <div className="services-section-header" style={{ marginBottom: '24px' }}>
         <h3 style={{ color: '#fff', fontSize: '1.2rem', display: 'flex', alignItems: 'center', gap: '10px' }}>
-          Popular Services in {activeCategory} <ArrowRight size={18} color="#6366f1" />
+          Open On-Chain Jobs in {activeCategory} <ArrowRight size={18} color="#6366f1" />
         </h3>
+        <p style={{ color: "rgba(255,255,255,0.5)", fontSize: "0.8rem", marginTop: 6 }}>These are client-posted escrow jobs (not freelancer gig packages).</p>
       </div>
 
       <div className="service-grid">

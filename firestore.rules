@@ -1,0 +1,127 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function wallet() { return request.auth.token.walletAddress; }
+    function network() { return request.auth.token.network; }
+    function isWallet(w) { return signedIn() && wallet() is string && wallet() == w; }
+    function sameNetwork(n) { return signedIn() && network() is string && network() == n; }
+    function str(v, min, max) { return v is string && v.size() >= min && v.size() <= max; }
+
+    // Users/profiles - owner only writes, authenticated reads (app reads other profiles)
+    match /users/{userId} {
+      allow read: if signedIn();
+      allow create: if isWallet(userId)
+        && request.resource.data.walletAddress == wallet()
+        && (!('role' in request.resource.data) || request.resource.data.role in ['client','freelancer','both'])
+        && request.resource.data.keys().hasOnly(['walletAddress','displayName','bio','role','skills','avatarUrl','createdAt','updatedAt','network']);
+      allow update: if isWallet(userId)
+        && request.resource.data.walletAddress == resource.data.walletAddress
+        && request.resource.data.walletAddress == wallet()
+        && (!('role' in request.resource.data) || request.resource.data.role in ['client','freelancer','both'])
+        && request.resource.data.diff(resource.data).changedKeys().hasOnly(['displayName','bio','role','skills','avatarUrl','updatedAt','network']);
+      allow delete: if false;
+    }
+
+    // Gigs
+    match /gigs/{gigId} {
+      allow read: if signedIn() && (resource.data.status == 'published' || isWallet(resource.data.ownerWallet));
+      allow create: if signedIn()
+        && request.resource.data.ownerWallet == wallet()
+        && request.resource.data.sellerWallet == wallet()
+        && request.resource.data.status == 'draft'
+        && sameNetwork(request.resource.data.network)
+        && str(request.resource.data.title, 1, 120)
+        && str(request.resource.data.category, 1, 60)
+        && str(request.resource.data.description, 1, 4000)
+        && request.resource.data.packages is list
+        && request.resource.data.packages.size() >= 1
+        && request.resource.data.packages.size() <= 3;
+      allow update: if signedIn()
+        && isWallet(resource.data.ownerWallet)
+        && request.resource.data.ownerWallet == resource.data.ownerWallet
+        && request.resource.data.sellerWallet == resource.data.sellerWallet
+        && request.resource.data.createdAt == resource.data.createdAt
+        // publishing disabled until backend-trusted flow; block client publish
+        && !(request.resource.data.status == 'published')
+        && request.resource.data.status in ['draft','paused','archived']
+        && (resource.data.status in ['draft','paused'] || (resource.data.status == 'archived' && request.resource.data.status == 'archived'));
+      allow delete: if false;
+    }
+
+    // Proposals - deterministic ID enforced client-side; rules enforce identity/immutability basics
+    match /proposals/{proposalId} {
+      allow read: if signedIn() && (isWallet(resource.data.freelancerAddress) || isWallet(resource.data.clientAddress));
+      allow create: if signedIn()
+        && isWallet(request.resource.data.freelancerAddress)
+        && request.resource.data.freelancerAddress != request.resource.data.clientAddress
+        && request.resource.data.status == 'pending'
+        && sameNetwork(request.resource.data.network)
+        && str(request.resource.data.jobId, 1, 120)
+        && proposalId.matches('^proposal_.*');
+      // hiring status changes must not be made by arbitrary clients; block client updates except none for now
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    // Jobs - contract/indexer authoritative in general; deny direct client writes
+    match /jobs/{jobId} {
+      allow read: if signedIn();
+      allow write: if false;
+    }
+
+    // Disputes - metadata read only for participants/arbitrator; no client-side settlement/payment mutation
+    match /disputes/{disputeId} {
+      allow read: if signedIn() && (
+        isWallet(resource.data.initiator) ||
+        isWallet(resource.data.counterParty) ||
+        isWallet(resource.data.clientAddress) ||
+        isWallet(resource.data.freelancerAddress) ||
+        isWallet(resource.data.arbiter)
+      );
+      allow create: if signedIn()
+        && isWallet(request.resource.data.initiator)
+        && request.resource.data.initiator != request.resource.data.counterParty
+        && str(request.resource.data.reason, 10, 2000)
+        && (!('status' in request.resource.data) || request.resource.data.status == 'open');
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    // Reviews/ratings - basic owner create, immutable
+    match /reviews/{reviewId} {
+      allow read: if signedIn();
+      allow create: if signedIn() && isWallet(request.resource.data.reviewerWallet)
+        && request.resource.data.rating is int && request.resource.data.rating >= 1 && request.resource.data.rating <= 5;
+      allow update, delete: if false;
+    }
+
+    // Notifications stored in Firestore (if used) - owner read only
+    match /notifications/{userId} {
+      allow read: if isWallet(userId);
+      allow write: if false;
+      match /{notifId} {
+        allow read: if isWallet(userId);
+        allow write: if false;
+      }
+    }
+
+    // Activities
+    match /activities/{id} {
+      allow read: if signedIn() && isWallet(resource.data.walletAddress);
+      allow create: if signedIn() && isWallet(request.resource.data.walletAddress);
+      allow update, delete: if false;
+    }
+
+    // Order snapshots - server-verified only; immutable
+    match /order_snapshots/{orderId} {
+      allow read: if signedIn() && (isWallet(resource.data.clientWallet) || isWallet(resource.data.freelancerWallet));
+      allow create, update, delete: if false;
+    }
+
+    // Default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

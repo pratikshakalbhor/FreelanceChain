@@ -15,7 +15,7 @@ import { runFullIndex, isIndexStale } from "./utils/dataIndexer";
 import NotificationPanel from "./components/NotificationPanel";
 import { useTheme } from "./context/ThemeContext";
 
-// ── Lazy-loaded pages (code splitting for scalability) ────────────────────
+// â”€â”€ Lazy-loaded pages (code splitting for scalability) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 const PaymentPage = lazy(() => import("./pages/PaymentPage"));
 const ActivityPage = lazy(() => import("./pages/ActivityPage"));
 const PostJobPage = lazy(() => import("./pages/PostJobPage"));
@@ -29,7 +29,10 @@ const EscrowPage = lazy(() => import("./pages/EscrowPage"));
 const ResolutionCenter = lazy(() => import("./pages/ResolutionCenter"));
 const CategoriesPage = lazy(() => import("./pages/CategoriesPage"));
 
-// ── Loading Fallback ──────────────────────────────────────────────────────
+const MyGigsPage = lazy(() => import("./pages/MyGigsPage"));
+const GigDetailsPage = lazy(() => import("./pages/GigDetailsPage"));
+
+// â”€â”€ Loading Fallback â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 const PageLoader = () => (
   <div style={{
     display: "flex",
@@ -56,9 +59,20 @@ const PageLoader = () => (
   </div>
 );
 
-// ── Protected Route Wrapper with ErrorBoundary + Suspense ─────────────────
-const ProtectedRoute = ({ walletAddress, children, pageName }) => {
-  if (!walletAddress) return <Navigate to="/login" replace />;
+// â”€â”€ Protected Route Wrapper with ErrorBoundary + Suspense â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+const ProtectedRoute = ({ walletAddress, firebaseUser, authReady, authStatus, isAuthenticated, children, pageName }) => {
+  const authServerConfigured = Boolean((process.env.REACT_APP_AUTH_SERVER_URL || '').trim());
+  const location = useLocation();
+  if (!authServerConfigured) {
+    return <div style={{ padding: 24, color: '#fca5a5' }}>Secure authentication server is not configured. Set REACT_APP_AUTH_SERVER_URL.</div>;
+  }
+  if (!authReady || authStatus === 'initializing' || authStatus === 'connecting' || authStatus === 'awaiting_signature' || authStatus === 'verifying') {
+    return <div style={{ padding: 24, color: '#94a3b8' }}>Checking secure session...</div>;
+  }
+  if (!isAuthenticated) {
+    if (location.pathname === '/login') return null;
+    return <Navigate to="/login" replace />;
+  }
   return (
     <ErrorBoundary title={`Error in ${pageName || 'this page'}`}>
       <Suspense fallback={<PageLoader />}>
@@ -71,15 +85,20 @@ const ProtectedRoute = ({ walletAddress, children, pageName }) => {
 function App() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { 
-    walletAddress, 
-    isModalOpen, 
-    setModalOpen, 
-    disconnectWallet, 
-    setWalletAddress, 
-    setWalletType, 
-    setConnectedWallets 
+  const {
+    walletAddress,
+    isModalOpen,
+    setModalOpen,
+    disconnectWallet,
+    connectWallet,
+    lastWalletType,
+    firebaseUser,
+    authReady,
+    authStatus,
+    authError,
+    isAuthenticated,
   } = useWallet();
+  const [accountStatus, setAccountStatus] = useState({ active: true, message: "" });
   const { isDark } = useTheme();
   const [balance, setBalance] = useState("0");
 
@@ -94,42 +113,54 @@ function App() {
 
 
 
-  // ── Parallel Initialization ──────────────────────────────────────────────
+  // â”€â”€ Parallel Initialization â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    // Parallel Initialization (graceful for unfunded testnet accounts)
   useEffect(() => {
     if (!walletAddress) return;
-
+    let cancelled = false;
     const init = async () => {
       try {
-        // Run Horizon load and indexing check in parallel
-        await Promise.all([
-          // 1. Load Stellar Account
-          server.loadAccount(walletAddress).then(account => {
-            setAccountDetails(account);
-            const xlmBalance = account.balances.find(b => b.asset_type === "native");
-            setBalance(parseFloat(xlmBalance?.balance || "0").toFixed(2));
-          }),
+        try {
+          const account = await server.loadAccount(walletAddress);
+          if (cancelled) return;
+          setAccountDetails(account);
+          setAccountStatus({ active: true, message: "" });
+          const xlmBalance = account.balances.find(b => b.asset_type === "native");
+          setBalance(parseFloat(xlmBalance?.balance || "0").toFixed(2));
 
-          // 2. Indexer check (Background)
           isIndexStale().then(stale => {
-            if (stale) {
+            if (!cancelled && stale) {
               console.log("[App] Index stale, running background refresh...");
               runFullIndex(walletAddress).catch(() => {});
             }
-          }),
+          }).catch(() => {});
+        } catch (e) {
+          if (cancelled) return;
+          const status = e?.response?.status || e?.status;
+          const msg = String(e?.message || e || "");
+          const notFound = status === 404 || msg.includes("Not Found") || msg.includes("404");
+          if (notFound) {
+            setAccountDetails(null);
+            setBalance("0.00");
+            setAccountStatus({ active: false, message: "Account not activated on Stellar Testnet yet. Fund it with Friendbot to activate." });
+            console.info("[App] Account not activated on Stellar Testnet yet.");
+          } else {
+            setAccountDetails(null);
+            setBalance("N/A");
+            setAccountStatus({ active: false, message: "Could not load account from Horizon. Check network connection." });
+            console.warn("[App] Horizon account load failed:", e?.message || e);
+          }
+        }
 
-          // 3. Prefetch critical pages (Reduces "loading..." time)
-          import("./pages/DashboardPage").catch(() => {}),
-          import("./pages/FindJobsPage").catch(() => {}),
-          import("./pages/MyJobsPage").catch(() => {}),
-        ]);
+        import("./pages/DashboardPage").catch(() => {});
+        import("./pages/FindJobsPage").catch(() => {});
+        import("./pages/MyJobsPage").catch(() => {});
       } catch (e) {
-        setAccountDetails(null);
-        setBalance("N/A");
         console.error("Boot error:", e);
       }
     };
-
     init();
+    return () => { cancelled = true; };
   }, [walletAddress, server]);
 
   return (
@@ -162,26 +193,22 @@ function App() {
           {/* Wallet Connection Modal */}
           {isModalOpen && (
             <WalletModal
-              onClose={() => setModalOpen(false)}
-              onConnect={({ wallet, address }) => {
-                setWalletAddress(address);
-                setWalletType(wallet.toUpperCase());
-                setConnectedWallets(prev => {
-                  if (prev.some(w => w.address === address)) return prev;
-                  return [...prev, { 
-                    address, 
-                    type: wallet.toUpperCase(), 
-                    name: wallet.charAt(0).toUpperCase() + wallet.slice(1) 
-                  }];
-                });
-                setModalOpen(false);
+              onClose={() => { if (authStatus !== 'connecting' && authStatus !== 'awaiting_signature' && authStatus !== 'verifying') setModalOpen(false); }}
+              busy={authStatus === 'connecting' || authStatus === 'awaiting_signature' || authStatus === 'verifying'}
+              status={authStatus === 'connecting' ? 'Connecting wallet...' : authStatus === 'awaiting_signature' ? 'Awaiting wallet signature...' : authStatus === 'verifying' ? 'Verifying secure login...' : ''}
+              error={authStatus === 'error' ? (authError || '') : ''}
+              onConnect={async (walletId) => {
+                const typeMap = { freighter: 'FREIGHTER', albedo: 'ALBEDO', xbull: 'XBULL' };
+                const walletType = typeMap[String(walletId).toLowerCase()];
+                if (!walletType) throw new Error('Unsupported wallet type');
+                await connectWallet(walletType);
               }}
             />
           )}
 
           {walletAddress && (
             <Sidebar
-              walletAddress={walletAddress}
+              walletAddress={walletAddress} firebaseUser={firebaseUser} authReady={authReady} authStatus={authStatus} isAuthenticated={isAuthenticated}
               onDisconnect={() => disconnectWallet()}
               isOpen={mobileMenuOpen}
               setIsOpen={setMobileMenuOpen}
@@ -207,7 +234,7 @@ function App() {
               zIndex: 45,
             }}>
 
-              {/* Left — Logo */}
+              {/* Left - Logo */}
               <div style={{
                 display: "flex",
                 alignItems: "center",
@@ -222,7 +249,7 @@ function App() {
                 }}>FreelanceChain</span>
               </div>
 
-              {/* Right — Icons + Wallet + Hamburger */}
+              {/* Right - Icons + Wallet + Hamburger */}
               <div style={{
                 display: "flex",
                 alignItems: "center",
@@ -245,7 +272,7 @@ function App() {
                 </div>
 
                 {/* Notification */}
-                <NotificationPanel walletAddress={walletAddress} />
+                <NotificationPanel walletAddress={walletAddress} firebaseUser={firebaseUser} authReady={authReady} authStatus={authStatus} isAuthenticated={isAuthenticated} />
 
                 {/* Wallet Address */}
                 <div className="wallet-info-badge" style={{
@@ -281,8 +308,8 @@ function App() {
             </div>
           )}
 
-          <main className={`main-content ${walletAddress ? 'with-sidebar' : ''}`}
-            style={{ paddingTop: walletAddress ? "70px" : "0" }}
+          <main className={`main-content ${isAuthenticated ? 'with-sidebar' : ''}`}
+            style={{ paddingTop: isAuthenticated ? "70px" : "0" }}
           >
             <AnimatePresence mode="wait">
               <motion.div
@@ -293,10 +320,22 @@ function App() {
                 transition={{ duration: 0.25 }}
                 style={{ width: "100%", minHeight: "100%" }}
               >
+            {!accountStatus.active && isAuthenticated && walletAddress && (
+              <div style={{ margin: '12px 16px', padding: '12px 16px', borderRadius: 10, background: 'rgba(245,158,11,0.12)', border: '1px solid rgba(245,158,11,0.35)', color: '#fbbf24' }}>
+                <strong>Account Not Activated.</strong> {accountStatus.message}{' '}
+                {String(accountStatus.message || '').toLowerCase().includes('not activated') && (
+                  <a href={`https://friendbot.stellar.org/?addr=${encodeURIComponent(walletAddress)}`} target="_blank" rel="noreferrer" style={{ color: '#93c5fd' }}>
+                    Fund on Stellar Testnet (Friendbot)
+                  </a>
+                )}
+              </div>
+            )}
             <Routes>
-              {/*  Mobile Responsive Login Page */}
+              {/* Mobile Responsive Login Page */}
               <Route path="/login" element={
-                !walletAddress ? (
+                (authStatus === 'initializing' || authStatus === 'connecting' || authStatus === 'awaiting_signature' || authStatus === 'verifying') ? (
+                  <div style={{ minHeight: '100vh', display:'flex', alignItems:'center', justifyContent:'center', color:'#94a3b8' }}>Authenticating...</div>
+                ) : !isAuthenticated ? (
                   <div style={{
                     minHeight: "100vh",
                     display: "flex",
@@ -332,7 +371,7 @@ function App() {
                         color: isDark ? "#fff" : "#1a1a2e",
                         marginBottom: "10px",
                         lineHeight: 1.2,
-                      }}>FreelanceChain - DApp</h1>
+                      }}>FreelanceChain</h1>
 
                       <p style={{
                         fontSize: "clamp(0.85rem, 3vw, 1rem)",
@@ -344,8 +383,16 @@ function App() {
                       <p style={{
                         fontSize: "0.8rem",
                         color: isDark ? "rgba(255,255,255,0.4)" : "rgba(0,0,0,0.4)",
-                        marginBottom: "32px",
-                      }}>Connect your wallet to get started</p>
+                        marginBottom: "20px",
+                      }}>{walletAddress && !isAuthenticated ? "Wallet connected. Complete secure sign-in to continue." : "Connect your wallet to get started"}</p>
+
+                      {((walletAddress && !isAuthenticated) || authStatus === 'error' || authError) && !isAuthenticated && (
+                        <div style={{ marginBottom: 16, padding: "10px 12px", borderRadius: 10, background: authStatus === 'error' ? "rgba(239,68,68,0.10)" : "rgba(99,102,241,0.10)", border: `1px solid ${authStatus === 'error' ? 'rgba(239,68,68,0.35)' : 'rgba(99,102,241,0.25)'}`, color: isDark ? "#e2e8f0" : "#334155", fontSize: "0.82rem", textAlign: "left" }}>
+                          <div><strong>Status:</strong> {authStatus || 'disconnected'}</div>
+                          {walletAddress && <div style={{ marginTop: 4, fontFamily: "monospace", fontSize: "0.75rem", opacity: 0.85 }}>Wallet: {String(walletAddress).slice(0,6)}...{String(walletAddress).slice(-4)}</div>}
+                          {authError ? <div style={{ marginTop: 6, color: "#fca5a5" }}>{authError}</div> : null}
+                        </div>
+                      )}
 
 
 
@@ -364,12 +411,27 @@ function App() {
                           boxShadow: "0 8px 24px rgba(124,58,237,0.4)",
                           transition: "all 0.3s ease",
                         }}
-                        onClick={() => setModalOpen(true)}
+                        onClick={async () => {
+                          if (!isAuthenticated && lastWalletType && (walletAddress || authStatus === 'error')) {
+                            try { await connectWallet(lastWalletType); } catch (_) { /* error shown in UI */ }
+                          } else {
+                            setModalOpen(true);
+                          }
+                        }}
                         onMouseEnter={e => e.target.style.transform = "scale(1.02)"}
                         onMouseLeave={e => e.target.style.transform = "scale(1)"}
                       >
-                        Connect Wallet
+                        {(!isAuthenticated && (walletAddress || (authStatus === 'error' && lastWalletType))) ? (authStatus === 'error' ? 'Retry Secure Sign-In' : 'Continue Sign-In') : 'Connect Wallet'}
                       </button>
+
+                      {walletAddress && !isAuthenticated && (
+                        <button
+                          style={{ width: "100%", marginTop: 10, background: "transparent", color: isDark ? "#cbd5e1" : "#475569", fontFamily: "'Inter', sans-serif", fontWeight: 600, padding: "12px", borderRadius: "12px", border: `1px solid ${isDark ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.12)'}`, cursor: "pointer" }}
+                          onClick={() => disconnectWallet()}
+                        >
+                          Disconnect Wallet
+                        </button>
+                      )}
 
                       <p style={{
                         marginTop: "20px",
@@ -386,9 +448,9 @@ function App() {
               <Route
                 path="/"
                 element={
-                  <ProtectedRoute walletAddress={walletAddress} pageName="Dashboard">
+                  <ProtectedRoute walletAddress={walletAddress} firebaseUser={firebaseUser} authReady={authReady} authStatus={authStatus} isAuthenticated={isAuthenticated} pageName="Dashboard">
                     <DashboardPage
-                      walletAddress={walletAddress}
+                      walletAddress={walletAddress} firebaseUser={firebaseUser} authReady={authReady} authStatus={authStatus} isAuthenticated={isAuthenticated}
                       balance={balance}
                       jobs={[]}
                     />
@@ -398,9 +460,9 @@ function App() {
               <Route
                 path="/payment"
                 element={
-                  <ProtectedRoute walletAddress={walletAddress} pageName="Payment">
+                  <ProtectedRoute walletAddress={walletAddress} firebaseUser={firebaseUser} authReady={authReady} authStatus={authStatus} isAuthenticated={isAuthenticated} pageName="Payment">
                     <PaymentPage
-                      walletAddress={walletAddress}
+                      walletAddress={walletAddress} firebaseUser={firebaseUser} authReady={authReady} authStatus={authStatus} isAuthenticated={isAuthenticated}
                       balance={balance}
                       setBalance={setBalance}
                       server={server}
@@ -412,7 +474,7 @@ function App() {
               <Route
                 path="/profile"
                 element={
-                  <ProtectedRoute walletAddress={walletAddress} pageName="Profile">
+                  <ProtectedRoute walletAddress={walletAddress} firebaseUser={firebaseUser} authReady={authReady} authStatus={authStatus} isAuthenticated={isAuthenticated} pageName="Profile">
                     <ProfilePage account={accountDetails} />
                   </ProtectedRoute>
                 }
@@ -421,20 +483,20 @@ function App() {
               <Route
                 path="/activity"
                 element={
-                  <ProtectedRoute walletAddress={walletAddress} pageName="Activity">
-                    <ActivityPage walletAddress={walletAddress} />
+                  <ProtectedRoute walletAddress={walletAddress} firebaseUser={firebaseUser} authReady={authReady} authStatus={authStatus} isAuthenticated={isAuthenticated} pageName="Activity">
+                    <ActivityPage walletAddress={walletAddress} firebaseUser={firebaseUser} authReady={authReady} authStatus={authStatus} isAuthenticated={isAuthenticated} />
                   </ProtectedRoute>
                 }
               />
               <Route path="/monitoring" element={
-                <ProtectedRoute walletAddress={walletAddress} pageName="Monitoring">
-                  <MonitoringPage walletAddress={walletAddress} />
+                <ProtectedRoute walletAddress={walletAddress} firebaseUser={firebaseUser} authReady={authReady} authStatus={authStatus} isAuthenticated={isAuthenticated} pageName="Monitoring">
+                  <MonitoringPage walletAddress={walletAddress} firebaseUser={firebaseUser} authReady={authReady} authStatus={authStatus} isAuthenticated={isAuthenticated} />
                 </ProtectedRoute>
               } />
               <Route
                 path="/chat"
                 element={
-                  <ProtectedRoute walletAddress={walletAddress} pageName="Chat">
+                  <ProtectedRoute walletAddress={walletAddress} firebaseUser={firebaseUser} authReady={authReady} authStatus={authStatus} isAuthenticated={isAuthenticated} pageName="Chat">
                     <ChatPage />
                   </ProtectedRoute>
                 }
@@ -442,9 +504,9 @@ function App() {
               <Route
                 path="/post-job"
                 element={
-                  <ProtectedRoute walletAddress={walletAddress} pageName="Post Job">
+                  <ProtectedRoute walletAddress={walletAddress} firebaseUser={firebaseUser} authReady={authReady} authStatus={authStatus} isAuthenticated={isAuthenticated} pageName="Post Job">
                     <PostJobPage
-                      walletAddress={walletAddress}
+                      walletAddress={walletAddress} firebaseUser={firebaseUser} authReady={authReady} authStatus={authStatus} isAuthenticated={isAuthenticated}
                       onJobPosted={() => setJobsPosted(jobsPosted + 1)}
                     />
                   </ProtectedRoute>
@@ -453,25 +515,25 @@ function App() {
               <Route
                 path="/find-jobs"
                 element={
-                  <ProtectedRoute walletAddress={walletAddress} pageName="Find Jobs">
-                    <FindJobsPage walletAddress={walletAddress} />
+                  <ProtectedRoute walletAddress={walletAddress} firebaseUser={firebaseUser} authReady={authReady} authStatus={authStatus} isAuthenticated={isAuthenticated} pageName="Find Jobs">
+                    <FindJobsPage walletAddress={walletAddress} firebaseUser={firebaseUser} authReady={authReady} authStatus={authStatus} isAuthenticated={isAuthenticated} />
                   </ProtectedRoute>
                 }
               />
               <Route
                 path="/my-jobs"
                 element={
-                  <ProtectedRoute walletAddress={walletAddress} pageName="My Jobs">
-                    <MyJobsPage walletAddress={walletAddress} />
+                  <ProtectedRoute walletAddress={walletAddress} firebaseUser={firebaseUser} authReady={authReady} authStatus={authStatus} isAuthenticated={isAuthenticated} pageName="My Jobs">
+                    <MyJobsPage walletAddress={walletAddress} firebaseUser={firebaseUser} authReady={authReady} authStatus={authStatus} isAuthenticated={isAuthenticated} />
                   </ProtectedRoute>
                 }
               />
               <Route
                 path="/escrow"
                 element={
-                  <ProtectedRoute walletAddress={walletAddress} pageName="Escrow">
-                    <EscrowPage 
-                      walletAddress={walletAddress} 
+                  <ProtectedRoute walletAddress={walletAddress} firebaseUser={firebaseUser} authReady={authReady} authStatus={authStatus} isAuthenticated={isAuthenticated} pageName="Escrow">
+                    <EscrowPage
+                      walletAddress={walletAddress} firebaseUser={firebaseUser} authReady={authReady} authStatus={authStatus} isAuthenticated={isAuthenticated}
                       onJobPosted={() => setJobsPosted(jobsPosted + 1)}
                     />
                   </ProtectedRoute>
@@ -484,8 +546,8 @@ function App() {
               <Route
                 path="/resolution-center"
                 element={
-                  <ProtectedRoute walletAddress={walletAddress} pageName="Resolution Center">
-                    <ResolutionCenter walletAddress={walletAddress} />
+                  <ProtectedRoute walletAddress={walletAddress} firebaseUser={firebaseUser} authReady={authReady} authStatus={authStatus} isAuthenticated={isAuthenticated} pageName="Resolution Center">
+                    <ResolutionCenter walletAddress={walletAddress} firebaseUser={firebaseUser} authReady={authReady} authStatus={authStatus} isAuthenticated={isAuthenticated} />
                   </ProtectedRoute>
                 }
               />
@@ -496,6 +558,32 @@ function App() {
                     <Suspense fallback={<PageLoader />}>
                       <div className="pages-container">
                         <CategoriesPage />
+                      </div>
+                    </Suspense>
+                  </ErrorBoundary>
+                }
+              />
+              <Route
+                path="/my-gigs"
+                element={
+                  <ProtectedRoute walletAddress={walletAddress} firebaseUser={firebaseUser} authReady={authReady} authStatus={authStatus} isAuthenticated={isAuthenticated} pageName="My Gigs">
+                    <ErrorBoundary title="Error in My Gigs">
+                      <Suspense fallback={<PageLoader />}>
+                        <div className="pages-container">
+                          <MyGigsPage walletAddress={walletAddress} />
+                        </div>
+                      </Suspense>
+                    </ErrorBoundary>
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/gigs/:gigId"
+                element={
+                  <ErrorBoundary title="Error in Gig Details">
+                    <Suspense fallback={<PageLoader />}>
+                      <div className="pages-container">
+                        <GigDetailsPage />
                       </div>
                     </Suspense>
                   </ErrorBoundary>

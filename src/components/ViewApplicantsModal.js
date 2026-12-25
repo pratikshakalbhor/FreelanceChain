@@ -18,6 +18,7 @@ const shortenAddr = (addr) => {
 export default function ViewApplicantsModal({
   isOpen, onClose, job, walletAddress, onHire
 }) {
+  // onHire is expected to perform ON-CHAIN assign_freelancer(jobId, freelancerAddress) and return tx result.
   const [proposals, setProposals] = useState([]);
   const [loading, setLoading] = useState(true);
   const [expandedId, setExpandedId] = useState(null);
@@ -71,64 +72,46 @@ export default function ViewApplicantsModal({
   }, [isOpen, job?.id]);
 
   const handleHire = async (proposal) => {
-    if (!window.confirm(`Hire ${shortenAddr(proposal.freelancerAddress)} for ${proposal.bidAmount} XLM?`)) return;
+    const jobClient = String(job?.client || "");
+    const jobArbiter = String(job?.arbiter || "");
+    const freelancer = String(proposal.freelancerAddress || "");
+    if (String(walletAddress) !== jobClient) { alert("Only the job owner can assign a freelancer."); return; }
+    const statusKey = (job?.status && typeof job.status === "object") ? Object.keys(job.status)[0] : job?.status;
+    if (!(statusKey === "Open" || statusKey === 0 || statusKey === "0")) { alert("Job is not open for assignment."); return; }
+    if (freelancer === jobClient) { alert("You cannot assign yourself."); return; }
+    if (jobArbiter && freelancer === jobArbiter) { alert("Freelancer cannot be the arbitrator."); return; }
+    if (!window.confirm(`Assign ${shortenAddr(freelancer)} as freelancer for this job? This requires an on-chain wallet transaction.`)) return;
+
     setHiringId(proposal.id);
     try {
-      const others = proposals.filter(
-        (p) => p.id !== proposal.id && p.status === "pending"
-      );
+      // On-chain assignment is the source of truth.
+      await onHire?.(job.id, freelancer, proposal);
 
-      // All writes fire in parallel - was 5 sequential awaits causing 2286ms delay
-      await Promise.all([
-        updateDoc(doc(db, "proposals", proposal.id), {
-          status: "accepted",
-          acceptedAt: serverTimestamp(),
-        }),
-        ...others.map((p) =>
-          updateDoc(doc(db, "proposals", p.id), {
-            status: "rejected",
-            rejectedAt: serverTimestamp(),
-          })
-        ),
-        updateDoc(doc(db, "jobs", String(job.id)), {
-          acceptedFreelancer: proposal.freelancerAddress,
-          status: "InProgress",
-          hiredAt: serverTimestamp(),
-        }),
+      // Off-chain metadata only (non-authoritative).
+      const others = proposals.filter((p) => p.id !== proposal.id && p.status === "pending");
+      await Promise.allSettled([
+        updateDoc(doc(db, "proposals", proposal.id), { status: "selected", selectedAt: serverTimestamp(), onChainAssigned: true }),
+        ...others.map((p) => updateDoc(doc(db, "proposals", p.id), { status: "not_selected", updatedAt: serverTimestamp() })),
+        updateDoc(doc(db, "jobs", String(job.id)), { selectedFreelancer: freelancer, updatedAt: serverTimestamp() }),
         addDoc(collection(db, "notifications"), {
-          toWallet: proposal.freelancerAddress,
-          userId: proposal.freelancerAddress,
-          message: "Your application was accepted! \u2705",
-          title: "\uD83C\uDF89 Application Accepted!",
+          toWallet: freelancer,
+          userId: freelancer,
+          message: "You were selected for a job. Open My Jobs to accept the assignment on-chain.",
+          title: "Job Assignment Pending Acceptance",
           jobId: String(job.id),
           jobTitle: job.title,
-          type: "application_accepted",
+          type: "assignment_selected",
           read: false,
           timestamp: serverTimestamp(),
           createdAt: new Date(),
         }),
-        ...others.map((p) =>
-          addDoc(collection(db, "notifications"), {
-            toWallet: p.freelancerAddress,
-            userId: p.freelancerAddress,
-            message: `Application for "${job.title}" was rejected. \u274C`,
-            title: "Application Status Update",
-            jobId: String(job.id),
-            jobTitle: job.title,
-            type: "application_rejected",
-            read: false,
-            timestamp: serverTimestamp(),
-            createdAt: new Date(),
-          })
-        ),
       ]);
 
-      onHire?.(job.id, proposal.freelancerAddress, proposal);
-      alert("\uD83C\uDF89 Freelancer hired! Job started!");
+      alert("Freelancer assigned on-chain. They must accept the assignment from My Jobs.");
       onClose();
     } catch (e) {
-      console.error("Hire error:", e);
-      alert("Failed to hire. Please check connection and try again.");
+      console.error("Assign error:", e);
+      alert(`Assignment failed: ${e?.message || "Please check wallet/transaction and try again."}`);
     } finally {
       setHiringId(null);
     }
@@ -195,7 +178,7 @@ export default function ViewApplicantsModal({
             <div style={{ color: "#34d399", fontWeight: 800, fontSize: "1rem" }}>{proposal.bidAmount} XLM</div>
             <div style={{ color: "rgba(255,255,255,0.4)", fontSize: "0.7rem", textTransform: "uppercase" }}>{proposal.status}</div>
           </div>
-          <button onClick={() => setExpandedId(isExpanded ? null : proposal.id)} style={{ background: "transparent", border: "none", color: "rgba(255,255,255,0.3)", cursor: "pointer" }}>
+          <button aria-label="Expand proposal" onClick={() => setExpandedId(isExpanded ? null : proposal.id)} style={{ background: "transparent", border: "none", color: "rgba(255,255,255,0.3)", cursor: "pointer" }}>
             {isExpanded ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
           </button>
         </div>
@@ -227,14 +210,20 @@ export default function ViewApplicantsModal({
                       disabled={isHiring}
                       style={{ flex: 1, padding: "10px", background: "linear-gradient(135deg, #10b981, #059669)", border: "none", borderRadius: "8px", color: "#fff", fontWeight: 700, cursor: isHiring ? "not-allowed" : "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: "6px" }}
                     >
-                      <CheckCircle size={16} /> {isHiring ? "Hiring..." : "Accept & Hire"}
+                      <CheckCircle size={16} /> {isHiring ? "Assigning on-chain..." : "Assign Freelancer"}
                     </button>
                     <button
                       onClick={() => handleReject(proposal)}
-                      style={{ padding: "10px 16px", background: "rgba(239,68,68,0.1)", border: "1px solid rgba(239,68,68,0.3)", borderRadius: "8px", color: "#f87171", fontWeight: 700, cursor: "pointer" }}
+                      disabled={isHiring}
+                      style={{ padding: "10px 16px", background: "rgba(239,68,68,0.1)", border: "1px solid rgba(239,68,68,0.3)", borderRadius: "8px", color: "#f87171", fontWeight: 700, cursor: isHiring ? "not-allowed" : "pointer" }}
                     >
                       <XCircle size={16} />
                     </button>
+                  </div>
+                )}
+                {proposal.status === "selected" && (
+                  <div style={{ padding: "10px 12px", borderRadius: 8, background: "rgba(245,158,11,0.12)", color: "#fbbf24", fontSize: "0.82rem", fontWeight: 600 }}>
+                    Selected for on-chain assignment. Waiting for freelancer to accept on-chain.
                   </div>
                 )}
               </div>

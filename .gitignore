@@ -46,3 +46,16 @@ Thumbs.db
 
 # Vercel
 .vercel
+
+# Playwright / test artifacts
+/test-results/
+/playwright-report/
+/blob-report/
+/screenshots/
+test-results.json
+
+# Local backups / temp
+*.backup
+*_orig_*
+_orig_*
+_tmp_*

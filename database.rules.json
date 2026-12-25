@@ -1,28 +1,54 @@
 {
   "rules": {
-    "activities": {
-      "$uid": {
-        ".indexOn": ["timestamp"]
-      }
-    },
-    "notifications": {
-      "$uid": {
-        ".indexOn": ["timestamp"]
-      }
-    },
+    ".read": false,
+    ".write": false,
+
     "chats": {
       "$chatId": {
+        ".read": "auth != null && auth.token.walletAddress != null && ($chatId.beginsWith(auth.token.walletAddress + '_') || $chatId.endsWith('_' + auth.token.walletAddress))",
         "messages": {
-          ".indexOn": ["timestamp"]
+          ".indexOn": ["timestamp"],
+          "$messageId": {
+            ".write": "auth != null && auth.token.walletAddress != null && ($chatId.beginsWith(auth.token.walletAddress + '_') || $chatId.endsWith('_' + auth.token.walletAddress)) && (!data.exists() && newData.exists()) && newData.child('senderAddress').val() == auth.token.walletAddress && newData.child('content').isString() && newData.child('content').val().length > 0 && newData.child('content').val().length <= 2000",
+            ".validate": "newData.hasChildren(['content','senderAddress','timestamp'])"
+          }
         }
       }
     },
+
+    "notifications": {
+      "$walletAddress": {
+        ".read": "auth != null && auth.token.walletAddress == $walletAddress",
+        ".indexOn": ["timestamp"],
+        "$notifId": {
+          ".write": "auth != null && ((auth.token.walletAddress == $walletAddress && data.exists() && newData.exists() && newData.child('read').val() == true) || (!data.exists() && newData.exists() && newData.child('from').val() == auth.token.walletAddress && newData.child('message').isString() && newData.child('message').val().length <= 1000))",
+          ".validate": "newData.hasChildren(['from','message','timestamp','read'])"
+        }
+      }
+    },
+
+    "activities": {
+      "$walletAddress": {
+        ".read": "auth != null && auth.token.walletAddress == $walletAddress",
+        ".write": "auth != null && auth.token.walletAddress == $walletAddress",
+        ".indexOn": ["timestamp"]
+      }
+    },
+
     "indexed_data": {
       "jobs": {
+        ".read": "auth != null",
+        ".write": false,
         ".indexOn": ["lastIndexed"]
+      },
+      "nfts": {
+        ".read": "auth != null",
+        ".write": false
       },
       "transactions": {
         "$uid": {
+          ".read": "auth != null",
+          ".write": false,
           ".indexOn": ["lastIndexed"]
         }
       }

@@ -6,7 +6,13 @@ export const RPC_URL = "https://soroban-testnet.stellar.org";
 export const HORIZON_URL = "https://horizon-testnet.stellar.org";
 
 
-export const ESCROW_CONTRACT_ID = "CCPPAAJXTQGN3BTPYBN6TFX6DAMAC6R33QYPWJ2AD7WEL574LNTBDRWH";
+// Legacy (old ABI) testnet contract kept only for reference/migration context. Do NOT use for new writes.
+export const LEGACY_ESCROW_CONTRACT_ID = "CCPPAAJXTQGN3BTPYBN6TFX6DAMAC6R33QYPWJ2AD7WEL574LNTBDRWH";
+
+// Phase 2.2 contract ID must be provided via env after testnet deployment.
+export const ESCROW_CONTRACT_ID = (process.env.REACT_APP_ESCROW_CONTRACT_ID || "").trim();
+export const ESCROW_CONTRACT_CONFIGURED = /^C[A-Z2-7]{55}$/.test(ESCROW_CONTRACT_ID);
+export const EXPLORER_TX_BASE = "https://stellar.expert/explorer/testnet/tx/";
 // Native XLM Stellar Asset Contract (SAC) on testnet — used by true-escrow to lock/release XLM
 export const NATIVE_XLM_TOKEN = "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC";
 // USDC on Testnet (Typical address for testing)

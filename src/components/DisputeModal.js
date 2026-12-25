@@ -23,6 +23,7 @@ const REASONS = [
 ];
 
 const MIN_DESC_LENGTH = 20;
+const MAX_REASON_LENGTH = 220; // leaves room for "Reason: " prefix within contract MAX_REASON_LEN=256
 
 export default function DisputeModal({
   isOpen,
@@ -32,6 +33,8 @@ export default function DisputeModal({
   walletAddress,
   counterParty,
   onSuccess,
+  onRaiseDispute, // optional: (jobId, milestoneIndex, reason) => Promise
+  milestoneIndex = 0,
 }) {
   const navigate = useNavigate();
   const [selectedReason, setSelectedReason] = useState("");
@@ -60,8 +63,11 @@ export default function DisputeModal({
       setError("");
       setSuccess(false);
       setLoading(false);
+      setConfirming(false);
     }
   }, [isOpen, jobId]);
+
+  const [confirming, setConfirming] = useState(false);
 
   const validate = () => {
     if (!selectedReason) {
@@ -72,6 +78,11 @@ export default function DisputeModal({
       setError(
         `Description must be at least ${MIN_DESC_LENGTH} characters. (${evidenceText.trim().length}/${MIN_DESC_LENGTH})`
       );
+      return false;
+    }
+    const combined = `${selectedReason}: ${evidenceText.trim()}`;
+    if (combined.length > MAX_REASON_LENGTH) {
+      setError(`Reason is too long (${combined.length}/${MAX_REASON_LENGTH}). Keep it within on-chain limit.`);
       return false;
     }
     if (!jobId) {
@@ -90,6 +101,7 @@ export default function DisputeModal({
       console.log("Validation failed:", error);
       return;
     }
+    if (!confirming) { setConfirming(true); return; }
 
     // Check if browser is offline
     if (!navigator.onLine) {
@@ -111,64 +123,48 @@ export default function DisputeModal({
     };
 
     try {
-      // 1. Save dispute document to Firebase
-      console.log("Attempting to add dispute doc to Firestore...");
+      let txHash = null;
+      if (typeof onRaiseDispute === "function") {
+        // On-chain is source of truth for escrow freeze/dispute.
+        const res = await onRaiseDispute(jobId, milestoneIndex, `${selectedReason}: ${evidenceText.trim()}`);
+        txHash = res?.hash || null;
+      }
+
+      // Off-chain metadata record (non-authoritative for escrow state).
       const disputePayload = {
         jobId: String(jobId),
         jobTitle: jobTitle || "Untitled Job",
         reason: selectedReason,
         description: evidenceText.trim(),
         raisedBy: walletAddress,
-        againstWallet: counterParty, // Use the prop passed from MyJobs
+        againstWallet: counterParty,
         status: "open",
-        escrowFrozen: true,
+        escrowFrozen: Boolean(txHash) ? true : false,
+        onChain: Boolean(txHash),
+        txHash,
         createdAt: serverTimestamp(),
         resolutionWindowEnd: Timestamp.fromMillis(
-          Date.now() + 3 * 24 * 60 * 60 * 1000
+          Date.now() + 7 * 24 * 60 * 60 * 1000
         ),
-        votes: {
-          initiator: null,
-          againstWallet: null,
-          arbitrator: null,
-        },
+        votes: { initiator: null, againstWallet: null, arbitrator: null },
       };
 
-      const docRef = await withTimeout(
-        addDoc(collection(db, "disputes"), disputePayload),
-        15000
-      );
-      console.log("Dispute doc saved with ID:", docRef.id);
+      await withTimeout(addDoc(collection(db, "disputes"), disputePayload), 15000);
 
-      // 2. Update the job document with dispute status
       if (jobId) {
         try {
-          console.log("Updating job doc status...");
           const jobRef = doc(db, "jobs", String(jobId));
-          await withTimeout(
-            updateDoc(jobRef, {
-              disputeStatus: "open",
-              escrowFrozen: true,
-            }),
-            10000
-          );
-          console.log("Job doc updated successfully.");
+          await withTimeout(updateDoc(jobRef, { disputeStatus: "open", escrowFrozen: Boolean(txHash), txHash }), 10000);
         } catch (jobUpdateErr) {
-          console.warn("Could not update job doc (might be on-chain only):", jobUpdateErr.message);
+          console.warn("Could not update job doc (off-chain metadata):", jobUpdateErr.message);
         }
       }
 
-      // 3. Show success state
       setSuccess(true);
-      console.log("Dispute workflow completed successfully!");
-
-      // 4. Auto-close after 2.5 seconds and navigate
       setTimeout(() => {
         onClose();
-        if (onSuccess) {
-          onSuccess();
-        } else {
-          navigate("/my-jobs");
-        }
+        if (onSuccess) onSuccess(txHash);
+        else navigate("/my-jobs");
       }, 2500);
     } catch (e) {
       console.error("CRITICAL ERROR in handleSubmit:", e);
@@ -256,7 +252,7 @@ export default function DisputeModal({
               </div>
               <h3 style={{ color: "#fff", margin: 0 }}>Dispute Raised!</h3>
               <p style={{ color: "rgba(255,255,255,0.5)", fontSize: "0.9rem", margin: 0 }}>
-                Escrow funds are frozen. Our team will review within 3 days.
+                Dispute recorded. If confirmed on-chain, contract actions are blocked until arbitrator resolution or timeout settlement.
                 <br />
                 <button 
                   onClick={() => navigate("/resolution-center")}
@@ -381,7 +377,7 @@ export default function DisputeModal({
             }}>
               <AlertCircle size={18} style={{ flexShrink: 0 }} />
               <span>
-                Once raised, escrow funds are <strong>frozen</strong> until resolved via voting or arbitration. This action cannot be undone.
+                Once raised on-chain, escrow actions are blocked until arbitrator resolution or the 7-day timeout settlement policy applies. On-chain dispute reasons are public. Do not include confidential/private information. This action cannot be undone.
               </span>
             </div>
 
@@ -417,7 +413,7 @@ export default function DisputeModal({
                     Submitting...
                   </span>
                 ) : (
-                  "Confirm & Raise Dispute"
+                  (confirming ? "Sign & Submit On-Chain Dispute" : "Review & Raise Dispute")
                 )}
               </button>
             </div>

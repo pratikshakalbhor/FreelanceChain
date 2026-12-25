@@ -4,6 +4,30 @@ import App from './App';
 import { WalletProvider } from './WalletContext';
 import { ThemeProvider } from './context/ThemeContext';
 
+jest.mock('./WalletContext', () => ({
+  useWallet: () => ({
+    walletAddress: '',
+    connectedWallets: [],
+    isModalOpen: false,
+    setModalOpen: jest.fn(),
+    disconnectWallet: jest.fn(),
+    setWalletAddress: jest.fn(),
+    setWalletType: jest.fn(),
+    setConnectedWallets: jest.fn(),
+    firebaseUser: null,
+    authReady: true,
+    authStatus: 'disconnected',
+    authError: '',
+    isAuthenticated: false,
+    connectWallet: jest.fn(),
+    switchWallet: jest.fn(),
+    walletType: '',
+    userRole: 'client',
+    setUserRole: jest.fn(),
+  }),
+  WalletProvider: ({ children }) => children,
+}));
+
 // Mock complex imports
 jest.mock('@stellar/stellar-sdk', () => ({
   Networks: { TESTNET: 'Test SDF Network ; September 2015' },
@@ -34,8 +58,15 @@ jest.mock('lucide-react', () => {
 });
 
 jest.mock('./components/Background', () => () => <div data-testid="background-mock" />);
+jest.mock('firebase/auth', () => ({
+  onAuthStateChanged: jest.fn((auth, cb) => { if (typeof cb === 'function') cb(null); return jest.fn(); }),
+  getAuth: jest.fn(() => ({})),
+  connectAuthEmulator: jest.fn(),
+  signInWithCustomToken: jest.fn(),
+  signOut: jest.fn(),
+}));
 jest.mock('./firebase', () => ({
-  auth: { onAuthStateChanged: jest.fn() },
+  auth: { currentUser: null },
   db: {},
   rtdb: {},
   storage: {}

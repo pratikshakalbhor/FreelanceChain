@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { checkConnection, connectFreighter, connectAlbedo, connectXBull } from "./walletService";
+import { checkConnection } from "./walletService";
 import "./WalletModal.css";
 
 const isMobileDevice = () => /android|iphone|ipad/i.test(navigator.userAgent);
@@ -32,11 +32,11 @@ const getInstallUrl = (walletId) => {
 
 const WALLETS = [
   { id: "freighter", name: "Freighter", subtitle: "Stellar Extension", letter: "F", color: "#7C3AED" },
-  { id: "albedo",    name: "Albedo",    subtitle: "Web Wallet — Always Available", letter: "A", color: "#2563EB" },
+  { id: "albedo",    name: "Albedo",    subtitle: "Web Wallet (limited signing support)", letter: "A", color: "#2563EB" },
   { id: "xbull",    name: "xBull",     subtitle: "Stellar Wallet", letter: "X", color: "#0891B2" },
 ];
 
-export default function WalletModal({ onClose, onConnect }) {
+export default function WalletModal({ onClose, onConnect, busy = false, status = "", error: externalError = "" }) {
   const [selected, setSelected] = useState(null);
   const [connecting, setConnecting] = useState(false);
   const [error, setError] = useState("");
@@ -44,15 +44,12 @@ export default function WalletModal({ onClose, onConnect }) {
   const [detecting, setDetecting] = useState(true);
   const [walletStatus, setWalletStatus] = useState({ freighter: false, xbull: false });
 
-  // ── Detect wallets using @stellar/freighter-api ────────────────────────────
   useEffect(() => {
     const detect = async () => {
       setDetecting(true);
       try {
-        // Use the official walletService which calls isConnected() from @stellar/freighter-api
-        const status = await checkConnection();
-        console.log("[WalletModal] Detection result:", status);
-        setWalletStatus(status);
+        const statusRes = await checkConnection();
+        setWalletStatus(statusRes);
       } catch (e) {
         console.warn("[WalletModal] Detection error:", e);
         setWalletStatus({ freighter: false, xbull: false });
@@ -60,14 +57,12 @@ export default function WalletModal({ onClose, onConnect }) {
         setDetecting(false);
       }
     };
-
-    // Give the extension a small head-start to inject itself
     const timer = setTimeout(detect, 300);
     return () => clearTimeout(timer);
   }, []);
 
   const isInstalled = (walletId) => {
-    if (walletId === "albedo") return true; // Always available (web-based)
+    if (walletId === "albedo") return true;
     return walletStatus[walletId] === true;
   };
 
@@ -76,7 +71,6 @@ export default function WalletModal({ onClose, onConnect }) {
     setSelected(wallet.id);
 
     if (!isInstalled(wallet.id)) {
-      // Redirect to install page
       setInstalling(wallet.id);
       setTimeout(() => {
         window.open(getInstallUrl(wallet.id), "_blank");
@@ -86,45 +80,31 @@ export default function WalletModal({ onClose, onConnect }) {
       return;
     }
 
-    // Connect!
     try {
       setConnecting(true);
-      let result;
-
-      if (wallet.id === "freighter") {
-        result = await connectFreighter();
-      } else if (wallet.id === "albedo") {
-        result = await connectAlbedo();
-      } else if (wallet.id === "xbull") {
-        result = await connectXBull();
-      }
-
-      if (result?.address) {
-        console.log("[WalletModal] Connected:", result);
-        onConnect && onConnect({ wallet: result.type || wallet.id, address: result.address });
-        onClose && onClose();
-      }
+      // Delegate to the secure auth flow (WalletContext.connectWallet).
+      // It must handle challenge -> sign popup -> backend verify -> Firebase custom token.
+      await onConnect?.(wallet.id);
+      // on success, context closes modal; keep safe fallback
+      onClose?.();
     } catch (err) {
-      console.error("[WalletModal] Connect error:", err);
-      setError(
-        err.message?.includes("User declined")
-          ? "Connection declined. Please approve in your wallet."
-          : `${wallet.name} connection failed: ${err.message || "Unknown error"}`
-      );
+      console.error("[WalletModal] Secure connect error:", err);
+      setError(err?.message ? String(err.message) : `${wallet.name} connection failed.`);
       setSelected(null);
     } finally {
       setConnecting(false);
     }
   };
 
-  return (
-    <div className="wm-overlay" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="wm-modal">
+  const shownError = error || externalError;
+  const isBusy = connecting || busy;
 
-        {/* Header */}
+  return (
+    <div className="wm-overlay" onClick={(e) => e.target === e.currentTarget && !isBusy && onClose?.()}>
+      <div className="wm-modal">
         <div className="wm-header">
           <h2 className="wm-title">Connect Wallet</h2>
-          <button className="wm-close" onClick={onClose}>✕</button>
+          <button className="wm-close" onClick={() => !isBusy && onClose?.()} disabled={isBusy}>×</button>
         </div>
 
         {detecting ? (
@@ -134,33 +114,26 @@ export default function WalletModal({ onClose, onConnect }) {
           </div>
         ) : (
           <>
-            <p className="wm-subtitle">Select Wallet</p>
-
+            <p className="wm-subtitle">Select a wallet to connect and sign in securely</p>
             <div className="wm-list">
               {WALLETS.map((wallet) => {
-                const installed  = isInstalled(wallet.id);
+                const installed = isInstalled(wallet.id);
                 const isSelected = selected === wallet.id;
-                const isLoading  = installing === wallet.id || (connecting && isSelected);
-                const isMobile   = isMobileDevice();
-
+                const isLoading = installing === wallet.id || (isBusy && isSelected);
+                const isMobile = isMobileDevice();
                 return (
                   <button
                     key={wallet.id}
                     className={`wm-item ${isSelected ? "wm-item--selected" : ""}`}
                     onClick={() => handleWalletClick(wallet)}
-                    disabled={connecting}
+                    disabled={isBusy}
                   >
-                    {/* Icon */}
-                    <div className="wm-icon" style={{ background: wallet.color }}>
-                      {wallet.letter}
-                    </div>
-
-                    {/* Info */}
+                    <div className="wm-icon" style={{ background: wallet.color }}>{wallet.letter}</div>
                     <div className="wm-info">
                       <div className="wm-name">{wallet.name}</div>
                       <div className="wm-desc">
                         {isLoading
-                          ? installing === wallet.id ? "Opening install page..." : "Connecting..."
+                          ? (installing === wallet.id ? "Opening install page..." : (status || "Connecting securely..."))
                           : !installed && !isMobile
                           ? "Click to install extension"
                           : !installed && isMobile
@@ -168,17 +141,13 @@ export default function WalletModal({ onClose, onConnect }) {
                           : wallet.subtitle}
                       </div>
                     </div>
-
-                    {/* Status Badge */}
                     <div className="wm-right">
                       {isLoading ? (
                         <div className="wm-spinner" />
                       ) : isSelected && installed ? (
                         <div className="wm-check">✓</div>
                       ) : !installed ? (
-                        <span className="wm-install-badge">
-                          {isMobile ? "📱 Install" : "⬇ Install"}
-                        </span>
+                        <span className="wm-install-badge">{isMobile ? "Install" : "Install"}</span>
                       ) : (
                         <span className="wm-available" style={{ color: "#10b981", fontSize: "1.2rem" }}>●</span>
                       )}
@@ -190,15 +159,9 @@ export default function WalletModal({ onClose, onConnect }) {
           </>
         )}
 
-        {/* Error */}
-        {error && <div className="wm-error">{error}</div>}
-
-        {/* Cancel */}
-        <button className="wm-cancel" onClick={onClose}>Cancel</button>
-
-        <p className="wm-footer">
-          Your keys are stored securely in your wallet extension.
-        </p>
+        {shownError && <div className="wm-error">{shownError}</div>}
+        <button className="wm-cancel" onClick={() => !isBusy && onClose?.()} disabled={isBusy}>Cancel</button>
+        <p className="wm-footer">You will be asked to sign a secure login challenge. No blockchain transaction is submitted.</p>
       </div>
     </div>
   );

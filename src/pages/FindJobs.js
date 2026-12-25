@@ -14,13 +14,14 @@ import {
   Brain,
   CheckCircle2,
   Loader2,
+  SearchX,
+  UserCheck,
 } from "lucide-react";
 import SearchFilter from "../components/SearchFilter";
 import ProposalModal from "../components/ProposalModal";
 import { db } from "../firebase";
 import {
   collection,
-  addDoc,
   setDoc,
   serverTimestamp,
   query,
@@ -30,12 +31,13 @@ import {
   getDoc,
   arrayUnion,
 } from "firebase/firestore";
+import { createProposalIfNotExists } from "../utils/proposalUtils";
 import {
   fetchUserSkills,
   getMatchBadgeStyle,
 } from "../utils/jobMatchingUtils";
 
-/* ─── Helpers ─────────────────────────────────────────────────── */
+/* Helpers */
 const shortenAddr = (addr) => {
   if (!addr || typeof addr !== "string") return "";
   return `${addr.slice(0, 6)}...${addr.slice(-4)}`;
@@ -49,7 +51,7 @@ const getStatusKey = (status) => {
   return 0;
 };
 
-/* ─── Simulated metadata (keeps existing visual variety) ────── */
+/* Simulated metadata (keeps existing visual variety) */
 const JOB_METADATA = {
   categories: ["Programming & Tech", "Graphics & Design", "Writing", "AI Services", "Digital Marketing"],
   skills: ["React", "Solidity", "Stellar", "Rust", "Node.js", "Python", "UI/UX", "Copywriting", "Machine Learning"],
@@ -66,7 +68,7 @@ const JOB_METADATA = {
   },
 };
 
-/* ─── Match Badge ────────────────────────────────────────────── */
+/* Match Badge */
 function MatchBadge({ matchPct }) {
   if (!matchPct && matchPct !== 0) return null;
   const style = getMatchBadgeStyle(matchPct);
@@ -94,7 +96,7 @@ function MatchBadge({ matchPct }) {
   );
 }
 
-/* ─── Toast Component ────────────────────────────────────────── */
+/* Toast Component */
 function Toast({ message, type = "success", onClear }) {
   useEffect(() => {
     const timer = setTimeout(onClear, 3000);
@@ -140,7 +142,7 @@ function Toast({ message, type = "success", onClear }) {
   );
 }
 
-/* ─── No Profile Banner ──────────────────────────────────────── */
+/* No Profile Banner */
 function NoProfileBanner({ onNavigate }) {
   return (
     <motion.div
@@ -173,7 +175,7 @@ function NoProfileBanner({ onNavigate }) {
       </div>
       <div style={{ flex: 1 }}>
         <p style={{ color: "#c4b5fd", fontWeight: 700, margin: "0 0 4px", fontSize: "0.95rem" }}>
-          ✨ Unlock AI Job Matching
+          âœ¨ Unlock AI Job Matching
         </p>
         <p style={{ color: "rgba(255,255,255,0.5)", margin: 0, fontSize: "0.82rem" }}>
           Complete your profile with skills to get personalised match scores on every job.
@@ -200,7 +202,7 @@ function NoProfileBanner({ onNavigate }) {
   );
 }
 
-/* ─── AI Recommended Section ─────────────────────────────────── */
+/* AI Recommended Section */
 function AIRecommendedSection({ jobs, userSkills, onOpenModal }) {
   if (!jobs || jobs.length === 0) return null;
 
@@ -447,7 +449,7 @@ function AIRecommendedSection({ jobs, userSkills, onOpenModal }) {
   );
 }
 
-/* ─── Main Component ─────────────────────────────────────────── */
+/* Main Component */
 export default function FindJobs({ jobs = [], loading, walletAddress: propWallet, onAccept, onPostJob }) {
   const { isDark } = useTheme();
   const { walletAddress: contextWallet, userRole } = useWallet();
@@ -458,12 +460,12 @@ export default function FindJobs({ jobs = [], loading, walletAddress: propWallet
   const [searchParams, setSearchParams] = useSearchParams();
 
 
-  /* ── AI Matching State ── */
+  /* AI Matching State */
   const [userSkills, setUserSkills] = useState([]);
   const [skillsLoading, setSkillsLoading] = useState(false);
   const [hasProfile, setHasProfile] = useState(null); // null = unknown, true/false
 
-  /* ── Fetch user skills from Firebase ── */
+  /* Fetch user skills from Firebase */
   useEffect(() => {
     if (!walletAddress) {
       setHasProfile(false);
@@ -479,15 +481,15 @@ export default function FindJobs({ jobs = [], loading, walletAddress: propWallet
       .finally(() => setSkillsLoading(false));
   }, [walletAddress]);
 
-  /* ── One-Click Apply State ── */
+  /* One-Click Apply State */
   const [appliedJobIds, setAppliedJobIds] = useState(new Set());
   const [applyingId, setApplyingId] = useState(null);
   const [toast, setToast] = useState(null);
 
-  /* ── Cache user profile to avoid re-fetching on every Quick Apply ── */
+  /* Cache user profile to avoid re-fetching on every Quick Apply */
   const userDataCache = React.useRef(null);
 
-  /* ── Fetch user applied jobs ── */
+  /* Fetch user applied jobs */
   useEffect(() => {
     if (!walletAddress) return;
     const fetchApplied = async () => {
@@ -511,94 +513,77 @@ export default function FindJobs({ jobs = [], loading, walletAddress: propWallet
       setToast({ message: "Please connect your wallet first", type: "error" });
       return;
     }
-    if (appliedJobIds.has(String(job.id))) return;
-
+    if (appliedJobIds.has(String(job.id)) || applyingId === job.id) {
+      setToast({ message: "You already applied to this job.", type: "info" });
+      return;
+    }
     setApplyingId(job.id);
-
-    // ── Step 1: Resolve user profile (cached after first fetch) ──────────
     let userData = userDataCache.current;
-    let isOffline = false;
-
     if (!userData) {
       try {
         const userRef = doc(db, "users", walletAddress);
         const userSnap = await getDoc(userRef);
         userData = userSnap.exists() ? userSnap.data() : {};
-        userDataCache.current = userData; // cache for next Quick Apply
+        userDataCache.current = userData;
       } catch (error) {
-        if (error.code === 'unavailable' || !navigator.onLine) {
-          isOffline = true;
-          userData = { walletAddress, skills: [], bio: 'FreelanceChain User' };
-          userDataCache.current = userData;
-        } else {
-          setApplyingId(null);
-          setToast({ message: "Failed to apply. Try again.", type: "error" });
-          return;
-        }
+        userData = { walletAddress, skills: [], bio: "FreelanceChain User" };
       }
     }
-
     const bio = userData.bio || "I am interested in this job and have the required skills.";
     const skills = userData.skills || [];
-
-    const proposalData = {
-      jobId: String(job.id),
-      jobTitle: job.title,
-      clientAddress: String(job.client),
-      freelancerAddress: walletAddress,
-      coverLetter: `[Quick Apply] ${bio} \n\nSkills: ${skills.join(", ")}`,
-      bidAmount: job._xlm || 0,
-      originalBudget: job._xlm || 0,
-      deliveryDays: 7,
-      status: "pending",
-      createdAt: serverTimestamp(),
-    };
-
-    // ── Step 2: Optimistic UI — respond instantly before network ─────────
-    setAppliedJobIds((prev) => new Set([...prev, String(job.id)]));
-    setApplyingId(null);
-    if (isOffline) {
-      setToast({ message: "⚠️ Applied offline — will sync when connection is restored", type: "info" });
-    } else {
-      setToast({
-        message: (
-          <span>
-            ✅ Applied! Check <a href="/my-jobs" style={{ color: "#fff", textDecoration: "underline", fontWeight: 700 }}>My Jobs → Applied Tab</a>
-          </span>
-        ),
-        type: "success",
+    try {
+      const result = await createProposalIfNotExists({
+        jobId: job.id,
+        jobTitle: job.title,
+        clientAddress: String(job.client),
+        freelancerAddress: walletAddress,
+        coverLetter: `[Quick Apply] ${bio}\n\nSkills: ${skills.join(", ")}`,
+        bidAmount: job._xlm || 0,
+        originalBudget: job._xlm || 0,
+        deliveryDays: 7,
+        token: String(job.token || "XLM"),
       });
-    }
 
-    // ── Step 3: Fire both writes in parallel (no longer blocking UI) ─────
-    const jobRef = doc(db, "jobs", String(job.id));
-    Promise.all([
-      addDoc(collection(db, "proposals"), proposalData),
-      setDoc(jobRef, {
-        title: job.title,
-        amount: job._xlm || 0,
-        token: String(job.token || ""),
-        client: String(job.client),
-        applicants: arrayUnion(walletAddress),
-        updatedAt: serverTimestamp(),
-      }, { merge: true }),
-    ]).catch((error) => {
-      if (error.code === 'unavailable' || !navigator.onLine) {
-        // Firebase offline persistence will retry automatically — safe to ignore
-      } else {
-        console.error("Quick apply write error:", error);
-        // Revert optimistic update on unexpected failure
-        setAppliedJobIds((prev) => {
-          const next = new Set(prev);
-          next.delete(String(job.id));
-          return next;
-        });
-        setToast({ message: "Apply failed — please try again.", type: "error" });
+      if (!result.created) {
+        setAppliedJobIds((prev) => new Set([...prev, String(job.id)]));
+        setToast({ message: "You already applied to this job.", type: "info" });
+        return;
       }
-    });
-  }, [walletAddress, appliedJobIds]);
+      const jobRef = doc(db, "jobs", String(job.id));
+      await setDoc(jobRef, {
+        title: job.title, amount: job._xlm || 0, token: String(job.token || ""), client: String(job.client),
+        applicants: arrayUnion(walletAddress), updatedAt: serverTimestamp(),
+      }, { merge: true });
+      setAppliedJobIds((prev) => new Set([...prev, String(job.id)]));
+      setToast({ message: "Applied. Client can review your application in My Jobs.", type: "success" });
+    } catch (error) {
+      console.error('Quick apply error:', error);
+      setToast({ message: "Apply failed. Please try again.", type: "error" });
+    } finally {
+      setApplyingId(null);
+    }
+  }, [walletAddress, appliedJobIds, applyingId]);
+  /* Open jobs only */
+  const openJobs = useMemo(
+    () =>
+      jobs.filter((j) => {
+        const sk = getStatusKey(j.status);
+        return sk === 0 || sk === "Open";
+      }),
+    [jobs]
+  );
 
-  /* ── URL param reading ── */
+  /* Apply metadata enrichment */
+  const enrichedJobs = useMemo(
+    () =>
+      openJobs.map((job) => ({
+        ...job,
+        _meta: JOB_METADATA.getMeta(job.id),
+        _xlm: Number(job.amount) / 10_000_000,
+      })),
+    [openJobs]
+  );
+
   const initialCategory = searchParams.get("category") || "All Categories";
   const initialQuery = searchParams.get("search") || "";
   const initialBudget = Number(searchParams.get("budget")) || 5000;
@@ -638,29 +623,6 @@ export default function FindJobs({ jobs = [], loading, walletAddress: propWallet
   };
 
   const onReset = () => setSearchParams({});
-
-  /* ── Open jobs only ── */
-  const openJobs = useMemo(
-    () =>
-      jobs.filter((j) => {
-        const sk = getStatusKey(j.status);
-        return sk === 0 || sk === "Open";
-      }),
-    [jobs]
-  );
-
-  /* ── Apply metadata enrichment ── */
-  const enrichedJobs = useMemo(
-    () =>
-      openJobs.map((job) => ({
-        ...job,
-        _meta: JOB_METADATA.getMeta(job.id),
-        _xlm: Number(job.amount) / 10_000_000,
-      })),
-    [openJobs]
-  );
-
-  /* ── Filter logic ── */
   const filteredJobs = useMemo(() => {
     let result = enrichedJobs.filter((job) => {
       const q = filters.query.toLowerCase().trim();
@@ -708,7 +670,7 @@ export default function FindJobs({ jobs = [], loading, walletAddress: propWallet
     return result;
   }, [enrichedJobs, filters, userSkills]);
 
-  /* ── AI Recommended jobs (top 3 high match) ── */
+  /* AI Recommended jobs (top 3 high match) */
   const recommendedJobs = useMemo(() => {
     if (userSkills.length === 0) return [];
     return filteredJobs
@@ -716,14 +678,14 @@ export default function FindJobs({ jobs = [], loading, walletAddress: propWallet
       .slice(0, 4);
   }, [filteredJobs, userSkills]);
 
-  /* ── Show AI section only when not filtering ── */
+  /* Show AI section only when not filtering */
   const showAISection =
     !filters.query &&
     filters.category === "All Categories" &&
     !filters.experienceLevel &&
     !filters.jobType;
 
-  /* ─── Job Card ── */
+  /* Job Card */
   const JobCard = useCallback(
     ({ job, index }) => {
       const isOwner = String(job.client) === walletAddress;
@@ -1040,16 +1002,18 @@ export default function FindJobs({ jobs = [], loading, walletAddress: propWallet
     [isDark, walletAddress, navigate, appliedJobIds, applyingId, handleQuickApply]
   );
 
-  /* ─── Render ── */
+  /* Render */
   if (userRole === "client") {
     return (
       <div style={{ padding: "100px 20px", textAlign: "center", color: isDark ? "#fff" : "#1a1a2e" }}>
-        <div style={{ fontSize: "4rem", marginBottom: "20px" }}>🔍</div>
+        <div style={{ marginBottom: "20px", display: "flex", justifyContent: "center" }}>
+          <UserCheck size={64} color="#a78bfa" />
+        </div>
         <h2 style={{ fontSize: "2rem", fontWeight: 800 }}>Freelancer Mode Required</h2>
         <p style={{ opacity: 0.6, marginBottom: "32px", maxWidth: "400px", margin: "0 auto 32px" }}>
           You are currently in Client mode. Switch to Freelancer mode in the sidebar to browse and apply for jobs.
         </p>
-        <button 
+        <button
           onClick={() => navigate("/")}
           style={{ padding: "12px 24px", background: "linear-gradient(135deg, #7c3aed, #4f46e5)", border: "none", borderRadius: "12px", color: "#fff", fontWeight: 700, cursor: "pointer" }}>
           Go to Dashboard
@@ -1124,9 +1088,8 @@ export default function FindJobs({ jobs = [], loading, walletAddress: propWallet
                         <Brain size={11} /> AI Active
                       </span>
                     )}
-                    {skillsLoading && (
-                      <span style={{ color: "rgba(255,255,255,0.3)", fontSize: "0.75rem" }}>
-                        ⟳ Loading AI…
+                    {skillsLoading && (                      <span style={{ color: "rgba(255,255,255,0.3)", fontSize: "0.75rem" }}>
+                        Loading AI...
                       </span>
                     )}
                   </div>
@@ -1138,7 +1101,7 @@ export default function FindJobs({ jobs = [], loading, walletAddress: propWallet
                     }}
                   >
                     {userSkills.length > 0
-                      ? `Showing ${filteredJobs.length} jobs · sorted by AI match`
+                                          ? `Showing ${filteredJobs.length} jobs • sorted by AI match`
                       : `Showing ${filteredJobs.length} active jobs based on your filters`}
                   </p>
                 </div>
@@ -1191,7 +1154,7 @@ export default function FindJobs({ jobs = [], loading, walletAddress: propWallet
                   border: "1px dashed rgba(255,255,255,0.1)",
                 }}
               >
-                <div style={{ fontSize: "3rem", marginBottom: "20px" }}>🕵️‍♂️</div>
+                <div style={{ marginBottom: "20px", display: "flex", justifyContent: "center" }}><SearchX size={56} color="#94a3b8" /></div>
                 <h3 style={{ color: "#fff", margin: "0 0 10px" }}>No matching jobs found</h3>
                 <p style={{ color: "rgba(255,255,255,0.5)", marginBottom: "24px" }}>
                   Try broadening your search criteria or resetting filters.

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
-import { Bell } from "lucide-react";
+import { Bell, BellOff } from "lucide-react";
 import { getNotifications, markAllAsRead } from "../utils/notificationService";
 import { useTheme } from "../context/ThemeContext";
 
@@ -138,8 +138,8 @@ const NotificationPanel = ({ walletAddress }) => {
                 color: isDark ? "rgba(255,255,255,0.4)" : "rgba(0,0,0,0.4)",
                 fontSize: "0.9rem",
               }}>
-                No notifications yet 🎉
-              </div>
+                <div style={{display:"flex",justifyContent:"center",marginBottom:8}}><BellOff size={28} /></div>
+                No notifications yet</div>
             ) : (
               notifications.map((notif) => (
                 <div

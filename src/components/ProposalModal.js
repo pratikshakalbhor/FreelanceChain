@@ -5,9 +5,10 @@ import {
 } from "lucide-react";
 import { db } from "../firebase";
 import {
-  collection, addDoc, serverTimestamp, query,
+  collection, query,
   where, getDocs
 } from "firebase/firestore";
+import { createProposalIfNotExists } from "../utils/proposalUtils";
 
 const DELIVERY_OPTIONS = [
   { label: "1–3 days", value: 2 },
@@ -77,10 +78,11 @@ export default function ProposalModal({
 
   const handleSubmit = async () => {
     if (!validate()) return;
+    if (!walletAddress) { setError("Connect your wallet before applying."); return; }
     setLoading(true);
     try {
-      await addDoc(collection(db, "proposals"), {
-        jobId: String(job.id),
+      const result = await createProposalIfNotExists({
+        jobId: job.id,
         jobTitle: job.title,
         clientAddress: String(job.client),
         freelancerAddress: walletAddress,
@@ -88,16 +90,21 @@ export default function ProposalModal({
         bidAmount: parseFloat(bidAmount),
         originalBudget: job._xlm,
         deliveryDays,
-        status: "pending",   // pending | accepted | rejected
-        createdAt: serverTimestamp(),
+        token: String(job.token || "XLM"),
       });
+      if (!result.created) {
+        setAlreadyApplied(true);
+        setError("You have already applied for this job.");
+        return;
+      }
       setSuccess(true);
       setTimeout(() => {
         onClose();
       }, 2200);
     } catch (e) {
       console.error("Proposal submit error:", e);
-      setError("Failed to submit. Please try again.");
+      const msg = String(e?.message || "");
+      setError(msg.toLowerCase().includes("already exists") ? "You have already applied for this job." : "Failed to submit. Please try again.");
     } finally {
       setLoading(false);
     }
