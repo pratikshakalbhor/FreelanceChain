@@ -2,11 +2,11 @@ import React, { useState, useEffect } from "react";
 import { useTheme } from "../context/ThemeContext";
 import { useWallet } from "../WalletContext";
 
-import { 
-  Copy, 
-  Check, 
-  Wallet, 
-  LayoutGrid, 
+import {
+  Copy,
+  Check,
+  Wallet,
+  LayoutGrid,
   Briefcase,
   ExternalLink,
   CreditCard,
@@ -22,7 +22,7 @@ import { ReviewsList, useUserReviews } from "./ReviewCard";
 
 export const containerVariants = {
   hidden: { opacity: 0 },
-  visible: { 
+  visible: {
     opacity: 1,
     transition: { staggerChildren: 0.1 }
   }
@@ -30,8 +30,8 @@ export const containerVariants = {
 
 export const itemVariants = {
   hidden: { y: 20, opacity: 0 },
-  visible: { 
-    y: 0, 
+  visible: {
+    y: 0,
     opacity: 1,
     transition: { type: "spring", stiffness: 300, damping: 24 }
   }
@@ -50,7 +50,7 @@ const generateAvatar = (address) => {
 const ProfilePage = ({ account }) => {
   const { isDark } = useTheme();
   const { walletAddress } = useWallet();
-  
+
   const [xlmBalance, setXlmBalance] = useState("0");
 
   const [jobs, setJobs] = useState([]);
@@ -92,7 +92,7 @@ const ProfilePage = ({ account }) => {
         const totalSim = await SOROBAN_SERVER.simulateTransaction(totalTx);
         if (!totalSim?.result?.retval) { setJobs([]); return; }
         const total = Number(StellarSdk.scValToNative(totalSim.result.retval));
-        
+
         const jobPromises = Array.from({ length: total }, (_, i) => {
           const id = i + 1;
           return (async () => {
@@ -138,11 +138,11 @@ const ProfilePage = ({ account }) => {
     padding: "10px 24px",
     background: "transparent",
     border: "none",
-    borderBottom: activeTab === key 
-      ? `2px solid ${isDark ? "#a78bfa" : "#6366f1"}` 
+    borderBottom: activeTab === key
+      ? `2px solid ${isDark ? "#a78bfa" : "#6366f1"}`
       : "2px solid transparent",
-    color: activeTab === key 
-      ? (isDark ? "#fff" : "#0f172a") 
+    color: activeTab === key
+      ? (isDark ? "#fff" : "#0f172a")
       : (isDark ? "#64748b" : "#94a3b8"),
     fontWeight: activeTab === key ? 700 : 500,
     cursor: "pointer",
@@ -184,28 +184,28 @@ const ProfilePage = ({ account }) => {
   const myPostedJobs = jobs.filter(j => String(j.client) === walletAddress);
   const myFreelanceJobs = jobs.filter(j => String(j.freelancer) === walletAddress && String(j.freelancer) !== String(j.client));
   const completedJobs = jobs.filter(j => getStatusKey(j.status) === "Completed" && (String(j.client) === walletAddress || String(j.freelancer) === walletAddress));
-  
+
   const reputationScore = Math.min(100, completedJobs.length * 20);
 
   if (!walletAddress) return <div style={{ padding: "40px", textAlign: "center" }}>Please connect wallet</div>;
 
   return (
-    <motion.div 
-      className="main-content" 
+    <motion.div
+      className="main-content"
       style={{ padding: "2rem", maxWidth: "1000px", margin: "0 auto", color: isDark ? "#e2e8f0" : "#1e293b" }}
       variants={containerVariants}
       initial="hidden"
       animate="visible"
     >
 
-      
+
       {/* Avatar Section */}
       <div style={{ textAlign: "center", marginBottom: "32px" }}>
         <div style={{
           width: "80px", height: "80px", borderRadius: "50%",
           background: `linear-gradient(135deg, ${avatar.color}, ${avatar.color}88)`,
           display: "flex", alignItems: "center", justifyContent: "center",
-          fontSize: "1.8rem", fontWeight: 800, color: "#fff",
+          fontSize: "1.8rem", fontWeight: 800, color: "#071F29",
           boxShadow: `0 8px 24px ${avatar.color}44`,
           margin: "0 auto 12px",
         }}>
@@ -214,17 +214,17 @@ const ProfilePage = ({ account }) => {
         <div style={{ fontFamily: "monospace", fontSize: "0.85rem", color: isDark ? "#a78bfa" : "#6366f1" }}>
           {walletAddress?.slice(0,6)}...{walletAddress?.slice(-4)}
         </div>
-        <a 
+        <a
           href={`https://stellar.expert/explorer/testnet/account/${walletAddress}`}
           target="_blank" rel="noopener noreferrer"
-          style={{ 
-            fontSize: "0.72rem", 
-            color: isDark ? "rgba(255,255,255,0.5)" : "rgba(0,0,0,0.5)", 
-            textDecoration: "none", 
-            display: "inline-flex", 
-            alignItems: "center", 
-            justifyContent: "center", 
-            gap: "6px", 
+          style={{
+            fontSize: "0.72rem",
+            color: isDark ? "rgba(255,255,255,0.5)" : "rgba(0,0,0,0.5)",
+            textDecoration: "none",
+            display: "inline-flex",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: "6px",
             marginTop: "10px",
             padding: "5px 12px",
             background: isDark ? "rgba(255,255,255,0.04)" : "rgba(0,0,0,0.03)",
@@ -256,7 +256,7 @@ const ProfilePage = ({ account }) => {
             <Wallet size={16} />
             {shortenAddress(walletAddress)}
           </div>
-          <button 
+          <button
             onClick={handleCopy}
             style={{
               background: "transparent",
@@ -276,18 +276,18 @@ const ProfilePage = ({ account }) => {
       </motion.div>
 
       {/* Stats Grid */}
-      <motion.div variants={itemVariants} style={{ 
-        display: "grid", 
-        gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", 
-        gap: "16px", 
-        marginBottom: "40px" 
+      <motion.div variants={itemVariants} style={{
+        display: "grid",
+        gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
+        gap: "16px",
+        marginBottom: "40px"
       }}>
         {/* Balance */}
         <div style={statCardStyle}>
-          <div style={{ 
-            width: "48px", height: "48px", borderRadius: "50%", 
+          <div style={{
+            width: "48px", height: "48px", borderRadius: "50%",
             background: isDark ? "rgba(99, 102, 241, 0.15)" : "#eff6ff",
-            color: "#6366f1", display: "flex", alignItems: "center", justifyContent: "center", marginBottom: "12px" 
+            color: "#6366f1", display: "flex", alignItems: "center", justifyContent: "center", marginBottom: "12px"
           }}>
             <CreditCard size={24} />
           </div>
@@ -301,10 +301,10 @@ const ProfilePage = ({ account }) => {
 
         {/* Jobs Done */}
         <div style={statCardStyle}>
-          <div style={{ 
-            width: "48px", height: "48px", borderRadius: "50%", 
+          <div style={{
+            width: "48px", height: "48px", borderRadius: "50%",
             background: isDark ? "rgba(16, 185, 129, 0.15)" : "#ecfdf5",
-            color: "#10b981", display: "flex", alignItems: "center", justifyContent: "center", marginBottom: "12px" 
+            color: "#10b981", display: "flex", alignItems: "center", justifyContent: "center", marginBottom: "12px"
           }}>
             <Briefcase size={24} />
           </div>
@@ -346,16 +346,16 @@ const ProfilePage = ({ account }) => {
 
       {/* Tab Content */}
       <div style={{ minHeight: "300px" }}>
-        
+
         {/* OVERVIEW TAB */}
         {activeTab === "overview" && (
           <motion.div variants={itemVariants} style={{ color: isDark ? "#94a3b8" : "#64748b" }}>
             <h3 style={{ color: isDark ? "#fff" : "#0f172a", marginTop: 0 }}>Wallet Details</h3>
-            <div style={{ 
+            <div style={{
               background: isDark ? "rgba(255,255,255,0.03)" : "#f8fafc",
-              padding: "20px", 
-              borderRadius: "12px", 
-              border: isDark ? "1px solid rgba(255,255,255,0.05)" : "1px solid #e2e8f0" 
+              padding: "20px",
+              borderRadius: "12px",
+              border: isDark ? "1px solid rgba(255,255,255,0.05)" : "1px solid #e2e8f0"
             }}>
               <p style={{ margin: "0 0 10px" }}><strong>Network:</strong> Testnet</p>
               <p style={{ margin: "0 0 10px" }}><strong>Sequence Number:</strong> {account?.sequence || "Loading..."}</p>

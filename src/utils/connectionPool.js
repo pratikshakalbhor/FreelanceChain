@@ -1,9 +1,9 @@
 /**
  * FreelanceChain — Connection Pool Manager
- * 
+ *
  * Manages singleton Stellar SDK server instances to prevent
  * redundant connections and memory leaks.
- * 
+ *
  * Features:
  * - Singleton Horizon & Soroban RPC servers
  * - Health checks with auto-reconnect
@@ -15,6 +15,7 @@ import * as StellarSdk from "@stellar/stellar-sdk";
 import { RPC_URL, HORIZON_URL } from "../constants";
 
 const HEALTH_CHECK_INTERVAL = 60_000; // 60 seconds
+const MAX_BACKOFF = 5 * 60_000;
 const FALLBACK_HORIZON_URLS = [
   HORIZON_URL,
   "https://horizon-testnet.stellar.org",
@@ -34,8 +35,11 @@ class ConnectionPool {
       lastHealthCheck: null,
       horizonUrl: HORIZON_URL,
       sorobanUrl: RPC_URL,
+      message: '',
     };
     this._healthCheckTimer = null;
+    this._failureCount = 0;
+    this._lastWarnAt = 0;
   }
 
   /** Get or create Horizon server (singleton) */
@@ -56,9 +60,22 @@ class ConnectionPool {
     return this._sorobanServer;
   }
 
+  _isTransientNetworkError(err) {
+    const msg = String(err?.message || err || '').toLowerCase();
+    return !navigator?.onLine || /failed to fetch|network|name_not_resolved|err_network_changed|timed out|econn|enotfound|offline/.test(msg);
+  }
+
+  _warnOnce(message) {
+    const now = Date.now();
+    if (now - this._lastWarnAt < 30000) return;
+    this._lastWarnAt = now;
+    console.warn(message);
+  }
+
   /** Run health check on both connections */
   async healthCheck() {
     const results = { horizon: false, soroban: false };
+    let transient = false;
 
     // Check Horizon
     try {
@@ -67,9 +84,9 @@ class ConnectionPool {
       this._status.horizon = 'healthy';
       results.horizon = true;
     } catch (err) {
-      console.warn("[ConnectionPool] Horizon health check failed:", err.message);
-      this._status.horizon = 'unhealthy';
-      // Try fallback
+      transient = transient || this._isTransientNetworkError(err);
+      this._status.horizon = transient ? 'offline' : 'unhealthy';
+      // Try fallback quietly
       await this._tryFallbackHorizon();
     }
 
@@ -80,30 +97,49 @@ class ConnectionPool {
       this._status.soroban = 'healthy';
       results.soroban = true;
     } catch (err) {
-      console.warn("[ConnectionPool] Soroban health check failed:", err.message);
-      this._status.soroban = 'unhealthy';
+      transient = transient || this._isTransientNetworkError(err);
+      this._status.soroban = transient ? 'offline' : 'unhealthy';
       await this._tryFallbackSoroban();
     }
 
     this._status.lastHealthCheck = Date.now();
+    if (results.horizon && results.soroban) {
+      this._failureCount = 0;
+      this._status.message = '';
+      this._scheduleNext(HEALTH_CHECK_INTERVAL);
+      return results;
+    }
+
+    this._failureCount += 1;
+    this._status.message = transient
+      ? 'Network connection issue. Retrying automatically.'
+      : 'Testnet services are temporarily unavailable. Retrying automatically.';
+    this._warnOnce(`[ConnectionPool] Health check degraded (transient=${transient}). Will retry with backoff.`);
+    const delay = Math.min(MAX_BACKOFF, HEALTH_CHECK_INTERVAL * Math.max(1, this._failureCount));
+    this._scheduleNext(delay);
     return results;
+  }
+
+  _scheduleNext(delay) {
+    if (!this._healthCheckTimer) return; // monitoring stopped
+    clearTimeout(this._healthCheckTimer);
+    this._healthCheckTimer = setTimeout(() => {
+      this.healthCheck().catch(() => {});
+    }, delay);
   }
 
   /** Start periodic health checks */
   startMonitoring() {
     if (this._healthCheckTimer) return;
-    this._healthCheckTimer = setInterval(() => {
-      this.healthCheck().catch(console.error);
-    }, HEALTH_CHECK_INTERVAL);
-
-    // Initial check
-    this.healthCheck().catch(console.error);
+    // use timeout chain for backoff; sentinel value before first schedule
+    this._healthCheckTimer = setTimeout(() => {}, 0);
+    this.healthCheck().catch(() => {});
   }
 
   /** Stop monitoring */
   stopMonitoring() {
     if (this._healthCheckTimer) {
-      clearInterval(this._healthCheckTimer);
+      clearTimeout(this._healthCheckTimer);
       this._healthCheckTimer = null;
     }
   }

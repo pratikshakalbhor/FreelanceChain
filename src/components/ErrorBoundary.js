@@ -2,10 +2,10 @@ import React from 'react';
 
 /**
  * FreelanceChain — Error Boundary Component
- * 
+ *
  * Catches rendering errors in child components and displays
  * a fallback UI instead of crashing the entire app.
- * 
+ *
  * Features:
  * - Graceful error display with retry option
  * - Error logging
@@ -86,7 +86,7 @@ class ErrorBoundary extends React.Component {
               onClick={this.handleRetry}
               style={{
                 background: 'linear-gradient(135deg, #7c3aed, #4f46e5)',
-                color: '#fff',
+                color: '#071F29',
                 border: 'none',
                 borderRadius: '12px',
                 padding: '10px 24px',

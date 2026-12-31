@@ -38,6 +38,12 @@ function fakeRpcServer() {
 
 async function setup() {
   if (!admin.apps.length) admin.initializeApp({ projectId: PROJECT_ID });
+  const _db = admin.firestore();
+  // repeatable emulator runs: clear test-owned collections only
+  for (const col of ["gigs","purchase_intents","order_snapshots","order_tx_index"]) {
+    const snap = await _db.collection(col).get();
+    if (!snap.empty) { const batch = _db.batch(); snap.docs.forEach(d => batch.delete(d.ref)); await batch.commit(); }
+  }
   const db = admin.firestore();
   const auth = admin.auth();
   // clean collections

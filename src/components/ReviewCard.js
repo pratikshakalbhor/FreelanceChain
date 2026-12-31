@@ -181,7 +181,7 @@ export function ReviewsList({ targetWallet, refreshKey }) {
       <div style={{
         textAlign: "center",
         padding: "40px 0",
-        color: "rgba(255,255,255,0.4)",
+        color: "#63777D",
       }}>
         <div style={{
           width: "32px",

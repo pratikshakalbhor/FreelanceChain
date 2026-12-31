@@ -6,9 +6,10 @@ import { useEscrow, unitsToStroops } from "../hooks/useEscrow";
 import { useWallet } from "../WalletContext";
 import { Zap, Briefcase, ChevronRight, ArrowLeft, Plus, Trash2, Shield, AlertCircle } from "lucide-react";
 import GigPackages from "../components/GigPackages";
-import { splitStroopsEqual, stroopsToXlmString } from "../utils/escrowMath";
-import { NETWORK, ESCROW_CONTRACT_ID, SOROBAN_SERVER } from "../constants";
-import { loadPendingEscrow, savePendingEscrow, clearPendingEscrow } from "../utils/pendingTx";
+import { splitStroopsEqual, stroopsToXlmString, parseXlmToStroops, getNativeAvailableStroops } from "../utils/escrowMath";
+import { NETWORK, ESCROW_CONTRACT_ID, SOROBAN_SERVER, HORIZON_URL } from "../constants";
+import { loadPendingEscrow, savePendingEscrow, clearPendingEscrow, acquireEscrowSubmitLock, releaseEscrowSubmitLock } from "../utils/pendingTx";
+import { extractPostJobJobId } from "../utils/sorobanTx";
 import { getGigById, snapshotGigPackage, buildOrderSnapshot, persistOrderSnapshot } from "../utils/gigService";
 import { createPurchaseIntent } from "../utils/orderApi";
 import "./EscrowPage.css";
@@ -20,7 +21,7 @@ const isValidAddr = (a) => {
 
 export default function EscrowPage({ walletAddress, onJobPosted }) {
   const { loading, handlePostJob, handleAssignFreelancer, handleCancelJob, status, statusType, showStatus } = useEscrow();
-  const { walletAddress: connectedWallet } = useWallet();
+  const { walletAddress: connectedWallet, walletType, setModalOpen } = useWallet();
   const location = useLocation();
   const gigPurchase = location.state?.gigPurchase || null;
 
@@ -62,6 +63,19 @@ export default function EscrowPage({ walletAddress, onJobPosted }) {
       if (rec.stage === "funded_but_unassigned" || rec.stage === "funded_job_id_unknown" || rec.stage === "confirmation_unknown" || rec.stage === "funded_unassigned_open") setActiveTab("custom");
     }
   }, [walletAddress, pendingKeyCtx.network, pendingKeyCtx.contractId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!walletAddress) return undefined;
+    const onStorage = (e) => {
+      if (!e?.key) return;
+      if (e.key.includes("fc_pending_escrow_v1") && e.key.includes(String(walletAddress))) {
+        const rec = loadPendingEscrow(pendingKeyCtx);
+        setPendingRecord(rec);
+      }
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, [walletAddress, pendingKeyCtx]);
 
   useEffect(() => {
     if (!gigPurchase) return;
@@ -225,8 +239,51 @@ export default function EscrowPage({ walletAddress, onJobPosted }) {
     const err = validationError();
     if (err) { setLocalError(err); return; }
     if (!connectedWallet) { setLocalError("Connect a wallet before funding escrow."); return; }
+
+    // Cross-tab/concurrent guard (best-effort). Does not claim exactly-once funding.
+    const latestPending = loadPendingEscrow(pendingKeyCtx);
+    if (latestPending && ["submitted", "confirmation_unknown", "funded_but_unassigned", "funded_job_id_unknown", "funded_unassigned_open"].includes(latestPending.stage)) {
+      setPendingRecord(latestPending);
+      setLocalError("A previous funding attempt exists for this wallet/contract. Do not redeposit. Use recovery actions below.");
+      return;
+    }
+    const submitLock = acquireEscrowSubmitLock(pendingKeyCtx, 90000);
+    if (!submitLock.ok) {
+      setLocalError("Another escrow funding submission appears to be in progress in this browser. Please wait and check status before retrying.");
+      return;
+    }
+    const submitLockTs = submitLock.ts;
     submittingRef.current = true;
     setSubmitting(true);
+
+    // Preflight: verify spendable XLM covers escrow amount + reserve/fees (read-only Horizon, integer stroops).
+    try {
+      const horizon = new StellarSdk.Horizon.Server(HORIZON_URL || "https://horizon-testnet.stellar.org");
+      const account = await horizon.loadAccount(connectedWallet);
+      const availableStroops = getNativeAvailableStroops(account);
+      const requiredStroops = parseXlmToStroops(budget);
+      if (requiredStroops === null || requiredStroops <= 0n) {
+        setLocalError("Invalid escrow amount.");
+        releaseEscrowSubmitLock(pendingKeyCtx, submitLockTs); submittingRef.current = false; setSubmitting(false); return;
+      }
+      if (availableStroops === null) {
+        setLocalError("Could not determine your XLM balance from Horizon. Please try again.");
+        releaseEscrowSubmitLock(pendingKeyCtx, submitLockTs); submittingRef.current = false; setSubmitting(false); return;
+      }
+      if (availableStroops < requiredStroops) {
+        setLocalError(`Insufficient spendable XLM balance. Spendable (after reserve/liabilities/fee buffer): ${stroopsToXlmString(availableStroops)} XLM. Required escrow: ${stroopsToXlmString(requiredStroops)} XLM.`);
+        releaseEscrowSubmitLock(pendingKeyCtx, submitLockTs); submittingRef.current = false; setSubmitting(false); return;
+      }
+    } catch (balErr) {
+      const msg = String(balErr?.message || balErr || "");
+      if (msg.includes("Not Found") || balErr?.response?.status === 404) {
+        setLocalError("Your wallet account is not activated on Stellar Testnet. Fund it with Friendbot before creating escrow.");
+        releaseEscrowSubmitLock(pendingKeyCtx, submitLockTs); submittingRef.current = false; setSubmitting(false); return;
+      }
+      // Horizon unavailable: fail closed for this preflight (do not fabricate balance/success).
+      setLocalError("Could not verify your XLM balance because Horizon is unavailable. Please try again later. No funds were sent.");
+      releaseEscrowSubmitLock(pendingKeyCtx, submitLockTs); submittingRef.current = false; setSubmitting(false); return;
+    }
     const freelancer = selectedFreelancer.trim();
     const ms = milestones.map((m) => Number(m.amount));
     if (gigPurchase) {
@@ -238,12 +295,12 @@ export default function EscrowPage({ walletAddress, onJobPosted }) {
           && Number(latestSnap.gigVersion) === Number(gigPurchase.gigVersion)
           && String(latestSnap.packageKey) === String(gigPurchase.packageKey)
           && String(latestSnap.title) === String(gigPurchase.title);
-        if (!same) { setLocalError("This gig/package changed, was paused, or is no longer available. Please review the latest gig details before funding."); return; }
-        if (String(freelancer) !== String(gigPurchase.sellerWallet)) { setLocalError("Seller wallet cannot be changed for a gig purchase."); return; }
-        if (String(budget) !== String(gigPurchase.priceXlm)) { setLocalError("Package price cannot be changed for a gig purchase."); return; }
+        if (!same) { setLocalError("This gig/package changed, was paused, or is no longer available. Please review the latest gig details before funding."); releaseEscrowSubmitLock(pendingKeyCtx, submitLockTs); submittingRef.current = false; setSubmitting(false); return; }
+        if (String(freelancer) !== String(gigPurchase.sellerWallet)) { setLocalError("Seller wallet cannot be changed for a gig purchase."); releaseEscrowSubmitLock(pendingKeyCtx, submitLockTs); submittingRef.current = false; setSubmitting(false); return; }
+        if (String(budget) !== String(gigPurchase.priceXlm)) { setLocalError("Package price cannot be changed for a gig purchase."); releaseEscrowSubmitLock(pendingKeyCtx, submitLockTs); submittingRef.current = false; setSubmitting(false); return; }
       } catch (e) {
         setLocalError(e?.message || "Failed to validate gig before funding. Please review the gig and try again.");
-        return;
+        releaseEscrowSubmitLock(pendingKeyCtx, submitLockTs); submittingRef.current = false; setSubmitting(false); return;
       }
     }
     let purchaseIntentId = null;
@@ -263,9 +320,7 @@ export default function EscrowPage({ walletAddress, onJobPosted }) {
         if (!purchaseIntentId) throw new Error("Purchase intent was not created.");
       } catch (e) {
         setLocalError(e?.message || "Failed to create trusted purchase intent. Funding was not started.");
-        submittingRef.current = false;
-        setSubmitting(false);
-        return;
+        releaseEscrowSubmitLock(pendingKeyCtx, submitLockTs); submittingRef.current = false; setSubmitting(false); return;
       }
     }
     const baseRecord = {
@@ -328,6 +383,7 @@ export default function EscrowPage({ walletAddress, onJobPosted }) {
         setLocalError(e?.message || "Escrow funding failed.");
       }
     } finally {
+      releaseEscrowSubmitLock(pendingKeyCtx, submitLockTs);
       submittingRef.current = false;
       setSubmitting(false);
     }
@@ -354,13 +410,33 @@ export default function EscrowPage({ walletAddress, onJobPosted }) {
     try {
       const tx = await SOROBAN_SERVER.getTransaction(hash);
       if (tx.status === "SUCCESS") {
-        // We cannot safely infer job ID from chain without a dedicated indexer; preserve existing decoded ID only.
-        const rec = { ...(pendingRecord || {}), stage: (pendingRecord?.fundedJobId != null ? "funded_but_unassigned" : "funded_job_id_unknown"), fundingHash: hash };
+        // Reliable recovery only: decode post_job return value from confirmed tx when available.
+        let recoveredJobId = pendingRecord?.fundedJobId != null ? Number(pendingRecord.fundedJobId) : null;
+        if (recoveredJobId === null || Number.isNaN(recoveredJobId)) {
+          let networkPassphrase = null;
+          try {
+            const net = await SOROBAN_SERVER.getNetwork();
+            networkPassphrase = net?.networkPassphrase || net?.passphrase || null;
+          } catch {
+            networkPassphrase = null;
+          }
+          const expectedNetworkPassphrase = (process.env.REACT_APP_NETWORK_PASSPHRASE || (NETWORK === 'TESTNET' ? 'Test SDF Network ; September 2015' : ''));
+          const decoded = extractPostJobJobId(tx, {
+            expectedContractId: ESCROW_CONTRACT_ID,
+            expectedWallet: walletAddress || pendingRecord?.wallet,
+            expectedNetwork: NETWORK,
+            network: NETWORK,
+            expectedNetworkPassphrase,
+            networkPassphrase,
+          });
+          if (decoded !== null) recoveredJobId = decoded;
+        }
+        const rec = { ...(pendingRecord || {}), stage: (recoveredJobId != null ? "funded_but_unassigned" : "funded_job_id_unknown"), fundingHash: hash, fundedJobId: recoveredJobId };
         savePendingEscrow(rec); setPendingRecord(rec);
-        if (rec.fundedJobId != null) setFundedJobId(Number(rec.fundedJobId));
-        setLocalError(rec.fundedJobId != null
-          ? `Funding transaction confirmed (Job #${rec.fundedJobId}). You can retry assignment without redeposit.`
-          : "Funding transaction confirmed on-chain, but job ID is unknown locally. Do NOT redeposit. Refresh My Jobs and assign/cancel the confirmed funded job by its ID.");
+        if (recoveredJobId != null) setFundedJobId(Number(recoveredJobId));
+        setLocalError(recoveredJobId != null
+          ? `Funding transaction confirmed (Job #${recoveredJobId}). Job ID recovered from confirmed transaction. You can retry assignment without redeposit.`
+          : "Funding transaction confirmed on-chain, but job ID could not be proven from the transaction response. Do NOT redeposit. Refresh My Jobs and assign/cancel the confirmed funded job by its ID.");
       } else if (tx.status === "FAILED") {
         clearRecovery();
         setLocalError(`Funding transaction failed on-chain (hash: ${hash}). You may start a new escrow funding attempt.`);
@@ -407,9 +483,9 @@ export default function EscrowPage({ walletAddress, onJobPosted }) {
   };
 
   const review = (
-    <div style={{ marginTop: 16, padding: 16, borderRadius: 12, background: "rgba(99,102,241,0.08)", border: "1px solid rgba(99,102,241,0.2)" }}>
-      <div style={{ fontWeight: 700, marginBottom: 8, color: "#c4b5fd" }}>Escrow Funding Review</div>
-      <div style={{ fontSize: "0.82rem", color: "rgba(255,255,255,0.8)", lineHeight: 1.8 }}>
+    <div style={{ marginTop: 16, padding: 16, borderRadius: 12, background: "#F5F7F6", border: "1px solid rgba(99,102,241,0.2)" }}>
+      <div style={{ fontWeight: 700, marginBottom: 8, color: "#087F5B" }}>Escrow Funding Review</div>
+      <div style={{ fontSize: "0.82rem", color: "#203C42", lineHeight: 1.8 }}>
         <div><strong>Project:</strong> {title || "—"}</div>
         {selectedPackage && <div><strong>Package:</strong> {selectedPackage.tier} ({selectedPackage.delivery} days, {selectedPackage.revisions} revisions)</div>}
         {gigPurchase && <div><strong>Gig purchase:</strong> {gigPurchase.gigId} / {gigPurchase.packageKey} / v{gigPurchase.gigVersion} (seller locked)</div>}
@@ -420,13 +496,13 @@ export default function EscrowPage({ walletAddress, onJobPosted }) {
         <div><strong>Milestones:</strong> {milestones.map((m, i) => `#${i + 1}: ${m.amount || "0"} XLM`).join(" | ")}</div>
         <div><strong>Token/Network:</strong> XLM / Stellar Testnet (Soroban)</div>
         <div><strong>Funding effect:</strong> Signing will transfer tokens from your wallet into the Soroban escrow contract.</div>
-        <div style={{ marginTop: 8, color: "#fcd34d" }}><strong>7-day dispute timeout (MVP):</strong> before timeout only arbitrator resolves. After 7 days, if current milestone not submitted, remaining escrow refunds client. If submitted, only disputed milestone is split 50/50 (odd smallest unit to client), future unsubmitted milestones refund client, previously released funds preserved.</div>
+        <div style={{ marginTop: 8, color: "#925600" }}><strong>7-day dispute timeout (MVP):</strong> before timeout only arbitrator resolves. After 7 days, if current milestone not submitted, remaining escrow refunds client. If submitted, only disputed milestone is split 50/50 (odd smallest unit to client), future unsubmitted milestones refund client, previously released funds preserved.</div>
       </div>
-      <label style={{ display: "flex", gap: 8, marginTop: 12, fontSize: "0.82rem", color: "#fff" }}>
+      <label style={{ display: "flex", gap: 8, marginTop: 12, fontSize: "0.82rem", color: "#071F29" }}>
         <input type="checkbox" checked={policyAccepted} onChange={(e) => setPolicyAccepted(e.target.checked)} />
         <span>I understand and accept the escrow milestone and 7-day dispute timeout policy.</span>
       </label>
-      <label style={{ display: "flex", gap: 8, marginTop: 8, fontSize: "0.82rem", color: "#fff" }}>
+      <label style={{ display: "flex", gap: 8, marginTop: 8, fontSize: "0.82rem", color: "#071F29" }}>
         <input type="checkbox" checked={confirmChecked} onChange={(e) => setConfirmChecked(e.target.checked)} />
         <span>I reviewed the funding details and authorize the on-chain escrow deposit.</span>
       </label>
@@ -495,7 +571,7 @@ export default function EscrowPage({ walletAddress, onJobPosted }) {
                       <input type="number" min="0" step="0.0000001" placeholder="500" value={budget} onChange={(e) => { if (!gigPurchase) setBudget(e.target.value); }} disabled={!!gigPurchase} />
                       <span>XLM</span>
                     </div>
-                    {gigPurchase && <p style={{ marginTop: 8, fontSize: "0.78rem", color: "#fcd34d" }}>Package price is locked for this gig purchase.</p>}
+                    {gigPurchase && <p style={{ marginTop: 8, fontSize: "0.78rem", color: "#925600" }}>Package price is locked for this gig purchase.</p>}
                   </div>
                 </div>
 
@@ -504,12 +580,12 @@ export default function EscrowPage({ walletAddress, onJobPosted }) {
                   {milestones.map((m, i) => (
                     <div key={i} style={{ display: "grid", gridTemplateColumns: "1fr auto", gap: 8, marginBottom: 8 }}>
                       <input type="number" min="0" step="0.0000001" placeholder={`Milestone ${i + 1} amount (XLM)`} value={m.amount} onChange={(e) => setMilestoneAmount(i, e.target.value)} />
-                      {milestones.length > 1 && <button type="button" onClick={() => removeMilestone(i)} style={{ padding: "10px 12px", borderRadius: 8, border: "1px solid rgba(239,68,68,0.3)", background: "rgba(239,68,68,0.1)", color: "#f87171", cursor: "pointer" }}><Trash2 size={14} /></button>}
+                      {milestones.length > 1 && <button type="button" onClick={() => removeMilestone(i)} style={{ padding: "10px 12px", borderRadius: 8, border: "1px solid rgba(239,68,68,0.3)", background: "#FEF2F2", color: "#B42318", cursor: "pointer" }}><Trash2 size={14} /></button>}
                     </div>
                   ))}
                   <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-                    {milestones.length < MAX_MILESTONES && <button type="button" onClick={addMilestone} style={{ padding: "8px 12px", borderRadius: 8, border: "1px solid rgba(99,102,241,0.3)", background: "rgba(99,102,241,0.1)", color: "#c4b5fd", cursor: "pointer" }}><Plus size={13} style={{ verticalAlign: "middle" }} /> Add milestone</button>}
-                    <button type="button" onClick={splitEqually} style={{ padding: "8px 12px", borderRadius: 8, border: "1px solid rgba(16,185,129,0.3)", background: "rgba(16,185,129,0.08)", color: "#86efac", cursor: "pointer" }}>Split equally</button>
+                    {milestones.length < MAX_MILESTONES && <button type="button" onClick={addMilestone} style={{ padding: "8px 12px", borderRadius: 8, border: "1px solid rgba(99,102,241,0.3)", background: "#DDF5E9", color: "#087F5B", cursor: "pointer" }}><Plus size={13} style={{ verticalAlign: "middle" }} /> Add milestone</button>}
+                    <button type="button" onClick={splitEqually} style={{ padding: "8px 12px", borderRadius: 8, border: "1px solid rgba(16,185,129,0.3)", background: "#ECFDF5", color: "#087F5B", cursor: "pointer" }}>Split equally</button>
                     <div style={{ marginLeft: "auto", fontSize: "0.8rem", color: remainingStroops === 0 ? "#86efac" : "#fca5a5" }}>
                       Allocated: {allocatedStroops !== null ? stroopsToXlmString(allocatedStroops) : "—"} / {totalStroops !== null ? stroopsToXlmString(totalStroops) : "—"} XLM
                       {remainingStroops !== null && <span> (Remaining: {stroopsToXlmString(remainingStroops)} XLM)</span>}
@@ -520,7 +596,10 @@ export default function EscrowPage({ walletAddress, onJobPosted }) {
                 <div className="form-field">
                   <label>Arbitrator Address (required)</label>
                   <input placeholder="G... arbitrator wallet" value={arbiter} onChange={(e) => setArbiter(e.target.value.trim())} />
-                  <p style={{ marginTop: 8, fontSize: "0.78rem", color: "rgba(255,255,255,0.6)" }}>
+                  {arbiter.trim() && !isValidAddr(arbiter) && <p style={{ marginTop: 8, fontSize: "0.8rem", color: "#B42318" }}>Enter a valid Stellar public key (starts with G, 56 characters).</p>}
+                  {arbiter.trim() && isValidAddr(arbiter) && walletAddress && arbiter.trim() === String(walletAddress) && <p style={{ marginTop: 8, fontSize: "0.8rem", color: "#B42318" }}>Please enter a different Stellar wallet address for the arbitrator.</p>}
+                  {arbiter.trim() && isValidAddr(arbiter) && selectedFreelancer.trim() && arbiter.trim() === selectedFreelancer.trim() && <p style={{ marginTop: 8, fontSize: "0.8rem", color: "#B42318" }}>Please enter a different Stellar wallet address for the arbitrator.</p>}
+                  <p style={{ marginTop: 8, fontSize: "0.78rem", color: "#52676D" }}>
                     The arbitrator resolves disputes on-chain. They cannot be the client or the selected freelancer.
                   </p>
                 </div>
@@ -528,7 +607,7 @@ export default function EscrowPage({ walletAddress, onJobPosted }) {
                 <div className="form-field">
                   <label>Selected Freelancer Wallet (optional for custom job; required to assign after gig funding)</label>
                   <input placeholder="G... freelancer wallet (leave empty for open job)" value={selectedFreelancer} onChange={(e) => { if (!gigPurchase) setSelectedFreelancer(e.target.value.trim()); }} disabled={!!gigPurchase} />
-                  <p style={{ marginTop: 8, fontSize: "0.78rem", color: "rgba(255,255,255,0.6)" }}>
+                  <p style={{ marginTop: 8, fontSize: "0.78rem", color: "#52676D" }}>
                     If provided, the app will fund escrow first, then request a separate on-chain assignment transaction. Funding and assignment are not atomic.
                   </p>
                 </div>
@@ -536,31 +615,31 @@ export default function EscrowPage({ walletAddress, onJobPosted }) {
                 {review}
 
                 {pendingRecord && hasBlockingPendingFunding && (
-                  <div style={{ marginTop: 12, padding: 12, borderRadius: 10, background: "rgba(245,158,11,0.08)", border: "1px solid rgba(245,158,11,0.25)", color: "#fcd34d", fontSize: "0.82rem" }}>
+                  <div style={{ marginTop: 12, padding: 12, borderRadius: 10, background: "rgba(245,158,11,0.08)", border: "1px solid rgba(245,158,11,0.25)", color: "#925600", fontSize: "0.82rem" }}>
                     <div style={{ fontWeight: 700, marginBottom: 6 }}>Pending escrow recovery (no redeposit)</div>
                     <div>Stage: {pendingRecord.stage}</div>
                     {pendingRecord.fundingHash && <div>Funding tx: {pendingRecord.fundingHash}</div>}
                     {metadataSyncPending && <div style={{ color: "#fbbf24" }}>Order metadata sync pending (trusted backend required).</div>}
                     {(fundedJobId !== null || pendingRecord.fundedJobId != null) && <div>Funded job ID: {fundedJobId ?? pendingRecord.fundedJobId}</div>}
                     <div style={{ marginTop: 8, display: "flex", gap: 8, flexWrap: "wrap" }}>
-                      {pendingRecord.fundingHash && <button type="button" onClick={checkFundingStatus} disabled={statusCheckPending} style={{ padding: "8px 12px", borderRadius: 8, border: "1px solid rgba(245,158,11,0.4)", background: "transparent", color: "#fcd34d", cursor: "pointer" }}>{statusCheckPending ? "Checking..." : "Check Status"}</button>}
+                      {pendingRecord.fundingHash && <button type="button" onClick={checkFundingStatus} disabled={statusCheckPending} style={{ padding: "8px 12px", borderRadius: 8, border: "1px solid rgba(245,158,11,0.4)", background: "transparent", color: "#925600", cursor: "pointer" }}>{statusCheckPending ? "Checking..." : "Check Status"}</button>}
                       {(fundedJobId !== null || pendingRecord.fundedJobId != null) && <button type="button" onClick={retryAssign} disabled={assignPending} style={{ padding: "8px 12px", borderRadius: 8, border: "none", background: "#f59e0b", color: "#111827", fontWeight: 700, cursor: assignPending ? "not-allowed" : "pointer" }}>{assignPending ? "Assigning..." : "Retry Assignment (No Redeposit)"}</button>}
-                      {(fundedJobId !== null || pendingRecord.fundedJobId != null) && <button type="button" onClick={cancelRecoveredFunding} disabled={assignPending} style={{ padding: "8px 12px", borderRadius: 8, border: "1px solid rgba(239,68,68,0.35)", background: "transparent", color: "#fca5a5", cursor: "pointer" }}>Cancel funded job</button>}
-                      {pendingRecord?.metadataSyncPending && <button type="button" onClick={retryMetadataSync} disabled={statusCheckPending} style={{ padding: "8px 12px", borderRadius: 8, border: "1px solid rgba(245,158,11,0.4)", background: "transparent", color: "#fcd34d", cursor: "pointer" }}>{statusCheckPending ? "Syncing..." : "Retry Metadata Sync"}</button>}
-                      <button type="button" onClick={() => clearRecovery(false)} style={{ padding: "8px 12px", borderRadius: 8, border: "1px solid rgba(255,255,255,0.2)", background: "transparent", color: "#fff", cursor: "pointer" }}>Dismiss local record</button>
+                      {(fundedJobId !== null || pendingRecord.fundedJobId != null) && <button type="button" onClick={cancelRecoveredFunding} disabled={assignPending} style={{ padding: "8px 12px", borderRadius: 8, border: "1px solid rgba(239,68,68,0.35)", background: "transparent", color: "#B42318", cursor: "pointer" }}>Cancel funded job</button>}
+                      {pendingRecord?.metadataSyncPending && <button type="button" onClick={retryMetadataSync} disabled={statusCheckPending} style={{ padding: "8px 12px", borderRadius: 8, border: "1px solid rgba(245,158,11,0.4)", background: "transparent", color: "#925600", cursor: "pointer" }}>{statusCheckPending ? "Syncing..." : "Retry Metadata Sync"}</button>}
+                      <button type="button" onClick={() => clearRecovery(false)} style={{ padding: "8px 12px", borderRadius: 8, border: "1px solid #CBDAD4", background: "transparent", color: "#071F29", cursor: "pointer" }}>Dismiss local record</button>
                     </div>
-                    <div style={{ marginTop: 8, color: "rgba(255,255,255,0.7)" }}>Local recovery metadata is untrusted; on-chain state is authoritative. Never redeposit for the same funded attempt.</div>
+                    <div style={{ marginTop: 8, color: "#203C42" }}>Local recovery metadata is untrusted; on-chain state is authoritative. Never redeposit for the same funded attempt.</div>
                   </div>
                 )}
 
                 {localError && (
-                  <div style={{ marginTop: 12, padding: 12, borderRadius: 10, background: "rgba(239,68,68,0.08)", border: "1px solid rgba(239,68,68,0.2)", color: "#fca5a5", fontSize: "0.82rem" }}>
+                  <div style={{ marginTop: 12, padding: 12, borderRadius: 10, background: "rgba(239,68,68,0.08)", border: "1px solid rgba(239,68,68,0.2)", color: "#B42318", fontSize: "0.82rem" }}>
                     <AlertCircle size={14} style={{ verticalAlign: "middle" }} /> {localError}
                   </div>
                 )}
 
                 {fundedJobId !== null && !pendingRecord && (
-                  <div style={{ marginTop: 12, padding: 12, borderRadius: 10, background: "rgba(245,158,11,0.08)", border: "1px solid rgba(245,158,11,0.2)", color: "#fcd34d", fontSize: "0.82rem" }}>
+                  <div style={{ marginTop: 12, padding: 12, borderRadius: 10, background: "rgba(245,158,11,0.08)", border: "1px solid rgba(245,158,11,0.2)", color: "#925600", fontSize: "0.82rem" }}>
                     Funded but unassigned job detected (Job #{fundedJobId}). You can retry assignment without redeposit.
                     <div style={{ marginTop: 8 }}>
                       <button type="button" onClick={retryAssign} disabled={assignPending} style={{ padding: "8px 12px", borderRadius: 8, border: "none", background: "#f59e0b", color: "#111827", fontWeight: 700, cursor: assignPending ? "not-allowed" : "pointer" }}>
@@ -580,7 +659,7 @@ export default function EscrowPage({ walletAddress, onJobPosted }) {
           {activeTab === "gig" && (
             <motion.div key="gig" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }}>
               <div style={{ marginBottom: '32px' }}>
-                <h2 style={{ color: '#fff', fontSize: '1.5rem', marginBottom: '8px' }}>Demo Service Packages</h2>
+                <h2 style={{ color: '#071F29', fontSize: '1.5rem', marginBottom: '8px' }}>Demo Service Packages</h2>
                 <p style={{ color: 'rgba(255,255,255,0.5)' }}>Demo templates only (not real freelancer listings). Selecting a package pre-fills escrow details; you must provide a real freelancer wallet, review arbitrator/milestones/policy, and fund on-chain before any assignment. For real freelancer-owned gigs, use Explore Markets / Gig Details.</p>
               </div>
               <GigPackages onSelect={handlePackageSelect} />

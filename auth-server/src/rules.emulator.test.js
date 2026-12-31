@@ -1,4 +1,4 @@
-import test from "node:test";
+import test, { beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { initializeTestEnvironment, assertFails, assertSucceeds } from "@firebase/rules-unit-testing";
@@ -18,6 +18,12 @@ async function setup() {
   });
 }
 async function cleanup() { if (testEnv) await testEnv.cleanup(); }
+
+beforeEach(async () => {
+  if (!testEnv) return;
+  await testEnv.clearFirestore();
+  await testEnv.clearDatabase();
+});
 
 function authedCtx(walletAddress, network = "TESTNET") {
   return testEnv.authenticatedContext(`stellar:${network}:${walletAddress}`, { walletAddress, network, authType: "stellar_wallet" });
@@ -61,7 +67,7 @@ test("gigs: published readable by authenticated; draft readable only by owner; o
   await assertSucceeds(getDoc(doc(otherDb, "gigs", "gpub")));
 });
 
-test("proposals: freelancer can create own deterministic proposal; cannot spoof freelancer or read others'", async () => {
+test("proposals: direct client writes denied (trusted backend only); participants can read", async () => {
   const freelancer = "GFREELAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
   const client =     "GCLIENTAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
   const stranger =   "GSTRANGAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
@@ -69,10 +75,19 @@ test("proposals: freelancer can create own deterministic proposal; cannot spoof 
   const cdb = authedCtx(client).firestore();
   const sdb = authedCtx(stranger).firestore();
   const id = "proposal_testnet_unconfigured_1_" + freelancer;
-  await assertSucceeds(setDoc(doc(fdb, "proposals", id), { jobId: "1", jobTitle: "J", clientAddress: client, freelancerAddress: freelancer, status: "pending", network: "TESTNET", contractId: "" }));
-  await assertFails(setDoc(doc(fdb, "proposals", "proposal_bad"), { jobId: "1", jobTitle: "J", clientAddress: client, freelancerAddress: client, status: "pending", network: "TESTNET", contractId: "" }));
+  // Direct client create denied (trusted backend required)
+  await assertFails(setDoc(doc(fdb, "proposals", id), { jobId: "1", jobTitle: "J", clientAddress: client, freelancerAddress: freelancer, status: "pending", network: "TESTNET", contractId: "" }));
+  // Seed trusted proposal as admin/backend
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), "proposals", id), { jobId: "1", jobTitle: "J", clientAddress: client, freelancerAddress: freelancer, status: "pending", network: "TESTNET", contractId: "" });
+  });
+  // Participants can read; stranger cannot
+  await assertSucceeds(getDoc(doc(fdb, "proposals", id)));
   await assertSucceeds(getDoc(doc(cdb, "proposals", id)));
   await assertFails(getDoc(doc(sdb, "proposals", id)));
+  // Direct client decision/update denied
+  await assertFails(updateDoc(doc(cdb, "proposals", id), { status: "rejected" }));
+  await assertFails(updateDoc(doc(fdb, "proposals", id), { status: "selected" }));
 });
 
 test("disputes: participant can create/read; stranger cannot read", async () => {
@@ -99,16 +114,47 @@ test("RTDB notifications: owner can read own; cannot read others", async () => {
   await assertFails(get(ref(bdb, `notifications/${alice}/n1`)));
 });
 
-test("RTDB chats: member can read/write; non-member denied", async () => {
+test("RTDB conversations: explicit member can read/write; non-member denied; sender impersonation denied", async () => {
   const a = "GCHATAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
   const b = "GCHATBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB";
   const c = "GCHATCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC";
-  const chatId = [a,b].sort().join("_");
+  const conversationId = [a,b].sort().join("__");
+  // seed explicit membership (trusted backend/admin only)
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await set(ref(ctx.database(), `conversations/${conversationId}/members/${a}`), true);
+    await set(ref(ctx.database(), `conversations/${conversationId}/members/${b}`), true);
+    await set(ref(ctx.database(), `conversations/${conversationId}/meta`), { conversationId, participants: [a,b], createdAt: Date.now() });
+  });
   const adb = authedCtx(a).database();
   const cdb = authedCtx(c).database();
-  await assertSucceeds(set(ref(adb, `chats/${chatId}/messages/m1`), { content: "hello", senderAddress: a, timestamp: Date.now() }));
-  await assertSucceeds(get(ref(adb, `chats/${chatId}/messages/m1`)));
-  await assertFails(get(ref(cdb, `chats/${chatId}/messages/m1`)));
+  // member can write own message
+  await assertSucceeds(set(ref(adb, `conversations/${conversationId}/messages/m1`), { content: "hello", senderAddress: a, senderShort: "A", timestamp: Date.now() }));
+  // member can read
+  await assertSucceeds(get(ref(adb, `conversations/${conversationId}/messages/m1`)));
+  // non-member denied read/write
+  await assertFails(get(ref(cdb, `conversations/${conversationId}/messages/m1`)));
+  await assertFails(set(ref(cdb, `conversations/${conversationId}/messages/m2`), { content: "x", senderAddress: c, senderShort: "C", timestamp: Date.now() }));
+  // sender impersonation denied
+  await assertFails(set(ref(adb, `conversations/${conversationId}/messages/m3`), { content: "spoof", senderAddress: b, senderShort: "B", timestamp: Date.now() }));
+  // self-add membership denied
+  await assertFails(set(ref(cdb, `conversations/${conversationId}/members/${c}`), true));
+  // message validation (too long)
+  await assertFails(set(ref(adb, `conversations/${conversationId}/messages/m4`), { content: "x".repeat(2001), senderAddress: a, senderShort: "A", timestamp: Date.now() }));
+  // read-state: only own wallet
+  await assertSucceeds(set(ref(adb, `conversations/${conversationId}/readState/${a}`), { lastReadAt: Date.now() }));
+  await assertFails(set(ref(adb, `conversations/${conversationId}/readState/${b}`), { lastReadAt: Date.now() }));
+});
+
+test("RTDB legacy chats are inaccessible (no chatId-inferred membership)", async () => {
+  const a = "GCHATAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+  const b = "GCHATBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB";
+  const chatId = [a,b].sort().join("_");
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await set(ref(ctx.database(), `chats/${chatId}/messages/m1`), { content: "legacy", senderAddress: a, timestamp: Date.now() });
+  });
+  const adb = authedCtx(a).database();
+  await assertFails(get(ref(adb, `chats/${chatId}/messages/m1`)));
+  await assertFails(set(ref(adb, `chats/${chatId}/messages/m2`), { content: "x", senderAddress: a, timestamp: Date.now() }));
 });
 
 test("order_snapshots: participant can read; stranger cannot; client cannot write", async () => {

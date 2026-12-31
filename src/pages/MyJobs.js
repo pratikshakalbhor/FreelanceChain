@@ -184,7 +184,7 @@ export default function MyJobs({ jobs = [], loading: initialLoading, walletAddre
 
   const actionBtn = (gradient, label, onClick, icon = null) => (
     <button onClick={onClick}
-      style={{ display: "flex", alignItems: "center", gap: "6px", padding: "9px 18px", background: gradient, border: "none", borderRadius: "10px", color: "#fff", fontWeight: 600, fontSize: "0.85rem", cursor: "pointer", transition: "all 0.2s" }}
+      style={{ display: "flex", alignItems: "center", gap: "6px", padding: "9px 18px", background: gradient, border: "none", borderRadius: "10px", color: "#071F29", fontWeight: 600, fontSize: "0.85rem", cursor: "pointer", transition: "all 0.2s" }}
       onMouseEnter={(e) => (e.currentTarget.style.opacity = "0.85")}
       onMouseLeave={(e) => (e.currentTarget.style.opacity = "1")}>
       {icon}
@@ -229,7 +229,7 @@ export default function MyJobs({ jobs = [], loading: initialLoading, walletAddre
       </div>
       <h3 style={{ color: isDark ? "#fff" : "#1a1a2e", margin: "0 0 8px" }}>{title}</h3>
       <p style={{ color: isDark ? "rgba(255,255,255,0.5)" : "rgba(0,0,0,0.5)", marginBottom: "16px" }}>{subtitle}</p>
-      {btnLabel && <button onClick={onBtnClick} style={{ padding: "10px 24px", background: "linear-gradient(135deg, #7c3aed, #4f46e5)", border: "none", borderRadius: "10px", color: "#fff", fontWeight: 600, cursor: "pointer" }}>{btnLabel}</button>}
+      {btnLabel && <button onClick={onBtnClick} style={{ padding: "10px 24px", background: "linear-gradient(135deg, #7c3aed, #4f46e5)", border: "none", borderRadius: "10px", color: "#071F29", fontWeight: 600, cursor: "pointer" }}>{btnLabel}</button>}
     </motion.div>
   );
 
@@ -303,7 +303,7 @@ export default function MyJobs({ jobs = [], loading: initialLoading, walletAddre
           {(statusKey === 3 || statusKey === "Completed") && hasFreelancer && actionBtn("linear-gradient(135deg, #f59e0b, #d97706)", "Rate", () => setRatingModal({ isOpen: true, jobId: job.id, jobTitle: job.title, targetWallet: freelancer, role: "client" }))}
           {(statusKey === 3 || statusKey === "Completed") && actionBtn("rgba(99, 102, 241, 0.15)", "Certificate", () => setCertModal({ isOpen: true, job }), <Award size={14} color="#a78bfa" />)}
           {hasFreelancer && (isInProgress || isSubmitted) && actionBtn("rgba(239, 68, 68, 0.15)", "Dispute", () => setDisputeModal({ isOpen: true, jobId: job.id, jobTitle: job.title, counterParty: freelancer, milestoneIndex: Number(job.current_milestone ?? 0) }), <ShieldAlert size={14} color="#f87171" />)}
-          {hasFreelancer && <button onClick={() => navigate("/chat", { state: { recipientAddress: freelancer } })} style={{ padding: "9px 18px", background: "linear-gradient(135deg, #7c3aed, #4f46e5)", border: "none", borderRadius: "10px", color: "#fff", fontWeight: 600, fontSize: "0.85rem", cursor: "pointer" }}>ðŸ’¬ Chat</button>}
+          {hasFreelancer && <button onClick={() => navigate("/chat", { state: { recipientAddress: freelancer } })} style={{ padding: "9px 18px", background: "linear-gradient(135deg, #7c3aed, #4f46e5)", border: "none", borderRadius: "10px", color: "#071F29", fontWeight: 600, fontSize: "0.85rem", cursor: "pointer" }}>ðŸ’¬ Chat</button>}
         </div>
       </motion.div>
     );
@@ -322,7 +322,7 @@ export default function MyJobs({ jobs = [], loading: initialLoading, walletAddre
         <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "8px", marginBottom: "10px" }}>
           <div>
             <h3 style={{ color: isDark ? "#fff" : "#1a1a2e", fontWeight: 700, margin: "0 0 4px" }}>{job.jobTitle || "Untitled Job"}</h3>
-            <span style={{ fontSize: "0.75rem", background: "rgba(255,255,255,0.05)", padding: "2px 8px", borderRadius: "6px", color: "rgba(255,255,255,0.4)" }}>Proposal ID: {job.id.slice(0, 8)}...</span>
+            <span style={{ fontSize: "0.75rem", background: "#F6FAF8", padding: "2px 8px", borderRadius: "6px", color: "#63777D" }}>Proposal ID: {job.id.slice(0, 8)}...</span>
           </div>
           <div style={{ textAlign: "right" }}>
             <span style={{ display: "inline-block", padding: "4px 12px", borderRadius: "6px", background: statusInfo.bg, color: statusInfo.color, fontSize: "0.7rem", fontWeight: 800, textTransform: "uppercase", marginBottom: "6px" }}>
@@ -371,7 +371,7 @@ export default function MyJobs({ jobs = [], loading: initialLoading, walletAddre
           {job.isRecentHire && (
             <span style={{
               background: "linear-gradient(135deg, #10b981, #3b82f6)",
-              color: "#fff",
+              color: "#071F29",
               padding: "2px 8px",
               borderRadius: "4px",
               fontSize: "0.6rem",
@@ -410,7 +410,7 @@ export default function MyJobs({ jobs = [], loading: initialLoading, walletAddre
                   catch (e) { alert(e?.message || "Failed to accept assignment."); }
                   finally { setAcceptingByJob((p) => ({ ...p, [job.id]: false })); }
                 }}
-                style={{ padding: "10px 16px", borderRadius: 10, border: "none", fontWeight: 700, cursor: (!policyAccepted || accepting) ? "not-allowed" : "pointer", background: (!policyAccepted || accepting) ? "rgba(255,255,255,0.12)" : "linear-gradient(135deg,#10b981,#059669)", color: "#fff" }}
+                style={{ padding: "10px 16px", borderRadius: 10, border: "none", fontWeight: 700, cursor: (!policyAccepted || accepting) ? "not-allowed" : "pointer", background: (!policyAccepted || accepting) ? "rgba(255,255,255,0.12)" : "linear-gradient(135deg,#10b981,#059669)", color: "#071F29" }}
               >
                 {accepting ? "Accepting on-chain..." : "Accept Assignment"}
               </button>
@@ -419,7 +419,7 @@ export default function MyJobs({ jobs = [], loading: initialLoading, walletAddre
           </div>
         )}
         {isAssigned && !isSelectedFreelancer && (
-          <div style={{ marginBottom: "12px", padding: "10px 12px", borderRadius: 10, background: "rgba(255,255,255,0.04)", color: "rgba(255,255,255,0.6)", fontSize: "0.82rem" }}>
+          <div style={{ marginBottom: "12px", padding: "10px 12px", borderRadius: 10, background: "#F9FCFA", color: "#52676D", fontSize: "0.82rem" }}>
             This job is assigned to another wallet. You cannot accept this assignment.
           </div>
         )}
@@ -453,7 +453,7 @@ export default function MyJobs({ jobs = [], loading: initialLoading, walletAddre
           <div style={{ marginBottom: "12px" }}>
             <label style={{ color: isDark ? "rgba(255,255,255,0.7)" : "rgba(0,0,0,0.7)", fontSize: "0.82rem", display: "block", marginBottom: "6px", fontWeight: 600 }}>Work URL / IPFS Proof</label>
             <div style={{ display: "flex", gap: "8px", marginBottom: "8px" }}>
-              <input type="text" placeholder="https://..." value={url} onChange={(e) => setWorkUrls((p) => ({ ...p, [job.id]: e.target.value }))} style={{ flex: 1, padding: "9px 14px", borderRadius: "10px", background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)", color: "#fff" }} />
+              <input type="text" placeholder="https://..." value={url} onChange={(e) => setWorkUrls((p) => ({ ...p, [job.id]: e.target.value }))} style={{ flex: 1, padding: "9px 14px", borderRadius: "10px", background: "#F6FAF8", border: "1px solid #DCE6E2", color: "#071F29" }} />
               {actionBtn("linear-gradient(135deg, #7c3aed, #4f46e5)", "Submit", () => {
                 const v = url.trim();
                 if (!v) return;
@@ -475,7 +475,7 @@ export default function MyJobs({ jobs = [], loading: initialLoading, walletAddre
           {(statusKey === 3 || statusKey === "Completed") && actionBtn("linear-gradient(135deg, #f59e0b, #d97706)", "Rate Client", () => setRatingModal({ isOpen: true, jobId: job.id, jobTitle: job.title, targetWallet: String(job.client), role: "freelancer" }))}
           {(statusKey === 3 || statusKey === "Completed") && actionBtn("rgba(99, 102, 241, 0.15)", "Certificate", () => setCertModal({ isOpen: true, job }), <Award size={14} color="#a78bfa" />)}
           {(isInProgress || isSubmitted) && actionBtn("rgba(239, 68, 68, 0.15)", "Dispute", () => setDisputeModal({ isOpen: true, jobId: job.id, jobTitle: job.title, counterParty: String(job.client), milestoneIndex: Number(job.current_milestone ?? 0) }), <ShieldAlert size={14} color="#f87171" />)}
-          <button onClick={() => navigate("/chat", { state: { recipientAddress: String(job.client) } })} style={{ padding: "9px 18px", background: "rgba(255,255,255,0.07)", border: "1px solid rgba(255,255,255,0.12)", borderRadius: "10px", color: isDark ? "#a78bfa" : "#6d28d9", fontWeight: 600 }}>ðŸ’¬ Chat</button>
+          <button onClick={() => navigate("/chat", { state: { recipientAddress: String(job.client) } })} style={{ padding: "9px 18px", background: "rgba(255,255,255,0.07)", border: "1px solid #DCE6E2", borderRadius: "10px", color: isDark ? "#a78bfa" : "#6d28d9", fontWeight: 600 }}>ðŸ’¬ Chat</button>
         </div>
       </motion.div>
     );

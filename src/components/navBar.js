@@ -89,8 +89,8 @@ const NavBar = () => {
           display: flex;
           align-items: center;
           gap: 10px;
-          background: rgba(30, 30, 40, 0.6);
-          border: 1px solid rgba(255, 255, 255, 0.1);
+          background: #FFFFFF;
+          border: 1px solid #DCE7E6;
           border-radius: 12px;
           padding: 6px 12px 6px 10px;
           cursor: pointer;
@@ -98,8 +98,8 @@ const NavBar = () => {
           backdrop-filter: blur(10px);
         }
         .wallet-badge:hover {
-          background: rgba(45, 45, 60, 0.7);
-          border-color: rgba(255, 255, 255, 0.2);
+          background: #F6FAFA;
+          border-color: #BFD8D3;
           transform: translateY(-1px);
         }
         .chat-icon-btn {
@@ -109,8 +109,8 @@ const NavBar = () => {
           justify-content: center;
           width: 40px;
           height: 40px;
-          background: rgba(99,102,241,0.15);
-          border: 1px solid rgba(99,102,241,0.3);
+          background: #DDF7EE;
+          border: 1px solid #BFE3D5;
           border-radius: 12px;
           cursor: pointer;
           transition: all 0.2s ease;
@@ -119,7 +119,7 @@ const NavBar = () => {
           color: white;
         }
         .chat-icon-btn:hover {
-          background: rgba(99,102,241,0.3);
+          background: #CFEFE3;
           transform: translateY(-2px);
         }
         .unread-badge {
@@ -137,7 +137,7 @@ const NavBar = () => {
           align-items: center;
           justify-content: center;
           padding: 0 4px;
-          border: 2px solid rgba(13,17,28,0.9);
+          border: 2px solid #FFFFFF;
         }
         .logout-button {
           display: flex;
@@ -145,23 +145,23 @@ const NavBar = () => {
           justify-content: center;
           width: 38px;
           height: 38px;
-          background: rgba(30, 30, 40, 0.6);
-          border: 1px solid rgba(255, 255, 255, 0.1);
+          background: #FFFFFF;
+          border: 1px solid #DCE7E6;
           border-radius: 10px;
-          color: #a0aec0;
+          color: #587176;
           cursor: pointer;
           transition: all 0.2s ease-in-out;
         }
         .logout-button:hover {
-          background: rgba(239, 68, 68, 0.15);
-          border-color: rgba(239, 68, 68, 0.4);
-          color: #ef4444;
+          background: #FBE9EB;
+          border-color: #E8B9BE;
+          color: #C93C48;
         }
       `}</style>
 
       <nav className={`navbar ${isScrolled ? 'scrolled' : ''}`}>
-        <Link to="/" className="flex items-center gap-2 text-lg font-semibold text-white hover:opacity-80 transition-opacity">
-          <Gem className="w-5 h-5 text-purple-400" />
+        <Link to="/" className="flex items-center gap-2 text-lg font-semibold hover:opacity-80 transition-opacity" style={{color:'#102F37'}}>
+          <Gem className="w-5 h-5" />
           FreelanceChain
         </Link>
 
@@ -179,7 +179,7 @@ const NavBar = () => {
                 onClick={handleChatClick}
                 title="Chat"
               >
-                
+
                 {unreadCount > 0 && (
                   <span className="unread-badge">
                     {unreadCount > 9 ? '9+' : unreadCount}
@@ -189,7 +189,7 @@ const NavBar = () => {
 
               {/* Wallet Address */}
               <span
-                className="bg-green-500/10 text-green-400 px-3 py-1 rounded-full text-xs font-medium cursor-pointer hover:bg-green-500/20 transition-colors border border-green-500/20"
+                className="px-3 py-1 rounded-full text-xs font-medium cursor-pointer transition-colors" style={{background:'#ECF8F4', color:'#00866A', border:'1px solid #CFE7DE'}}
                 onClick={() => setModalOpen(true)}
               >
                 {shortenAddress(walletAddress)}
@@ -197,7 +197,7 @@ const NavBar = () => {
 
               {/* Logout */}
               <button
-                className="flex items-center gap-2 px-4 py-2 bg-red-500/10 text-red-400 border border-red-500/20 rounded-lg hover:bg-red-500 hover:text-white transition-all duration-300 text-sm font-medium"
+                className="flex items-center gap-2 px-4 py-2 rounded-lg transition-all duration-300 text-sm font-medium" style={{background:'#FFF5F6', color:'#C93C48', border:'1px solid #F0D5D8'}}
                 onClick={() => {
                   disconnectWallet();
                   navigate('/login');

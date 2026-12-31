@@ -1,6 +1,20 @@
-import { doc, runTransaction, serverTimestamp } from "firebase/firestore";
-import { db } from "../firebase";
 import { ESCROW_CONTRACT_ID, NETWORK } from "../constants";
+
+async function getAuthToken() {
+  const { auth } = await import("../firebase");
+  const user = auth?.currentUser;
+  if (!user) throw new Error("Authenticated Firebase session required.");
+  return user.getIdToken();
+}
+async function authedPost(path, body) {
+  const base = (process.env.REACT_APP_AUTH_SERVER_URL || "").trim();
+  if (!base) throw new Error("Authentication server is not configured.");
+  const token = await getAuthToken();
+  const res = await fetch(`${base}${path}`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify(body) });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data?.error || `Request failed (${res.status})`);
+  return data;
+}
 
 export function buildProposalId({ jobId, freelancerAddress, network = NETWORK, contractId = ESCROW_CONTRACT_ID }) {
   const net = String(network || "UNKNOWN").toLowerCase();
@@ -11,10 +25,8 @@ export function buildProposalId({ jobId, freelancerAddress, network = NETWORK, c
 }
 
 /**
- * Atomically creates a proposal document if it does not already exist.
- * Transaction callback contains only Firestore reads/writes (no external side effects).
- *
- * @returns {Promise<{created: boolean, proposalId: string}>}
+ * Trusted backend proposal creation (Phase 6A).
+ * Server verifies wallet auth, on-chain job existence/eligibility/ownership, and prevents self-apply/duplicates.
  */
 export async function createProposalIfNotExists({
   jobId,
@@ -29,36 +41,32 @@ export async function createProposalIfNotExists({
 }) {
   if (!freelancerAddress) throw new Error("Wallet address is required.");
   if (!jobId && jobId !== 0) throw new Error("Job ID is required.");
+  if (!clientAddress) throw new Error("Job client address is required.");
+  if (String(freelancerAddress) === String(clientAddress)) throw new Error("You cannot apply to your own job.");
 
-  const network = (NETWORK || "UNKNOWN").toLowerCase();
-  const contractId = ESCROW_CONTRACT_ID || "";
-  const proposalId = buildProposalId({ jobId, freelancerAddress, network, contractId });
-  const proposalRef = doc(db, "proposals", proposalId);
+  const bid = Number(bidAmount);
+  if (!Number.isFinite(bid) || bid <= 0) throw new Error("Proposal bid amount must be greater than zero.");
+  const days = Number(deliveryDays);
+  if (!Number.isFinite(days) || days <= 0) throw new Error("Delivery duration is required.");
+  const letter = String(coverLetter || "").trim();
+  if (letter.length < 30) throw new Error("Cover letter must be at least 30 characters.");
 
-  const result = await runTransaction(db, async (tx) => {
-    const existing = await tx.get(proposalRef);
-    if (existing.exists()) {
-      return { created: false, proposalId };
-    }
-
-    tx.set(proposalRef, {
-      jobId: String(jobId),
-      jobTitle: jobTitle || "",
-      clientAddress: String(clientAddress || ""),
-      freelancerAddress,
-      coverLetter: coverLetter || "",
-      bidAmount: Number(bidAmount) || 0,
-      originalBudget: Number(originalBudget) || 0,
-      deliveryDays: Number(deliveryDays) || 0,
-      token: token || "XLM",
-      status: "pending",
-      network,
-      contractId,
-      createdAt: serverTimestamp(),
-    });
-
-    return { created: true, proposalId };
+  const res = await authedPost('/proposals', {
+    jobId: String(jobId),
+    jobTitle: jobTitle || "",
+    coverLetter: letter,
+    bidAmount: bid,
+    originalBudget: Number(originalBudget) || 0,
+    deliveryDays: days,
+    token: token || "XLM",
   });
+  return { created: !!res.created, proposalId: res.proposalId || buildProposalId({ jobId, freelancerAddress }) };
+}
 
-  return result;
+export async function rejectProposalTrusted(proposalId) {
+  return authedPost(`/proposals/${encodeURIComponent(proposalId)}/reject`, {});
+}
+
+export async function selectProposalTrusted(proposalId) {
+  return authedPost(`/proposals/${encodeURIComponent(proposalId)}/select`, {});
 }

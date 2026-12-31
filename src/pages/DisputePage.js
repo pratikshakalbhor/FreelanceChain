@@ -2,9 +2,9 @@ import React, { useState, useEffect } from "react";
 import { db } from "../firebase";
 import { collection, query, where, onSnapshot, doc, updateDoc } from "firebase/firestore";
 import { motion } from "framer-motion";
-import { 
-  Clock, 
-  User, 
+import {
+  Clock,
+  User,
   ArrowLeft,
   CheckCircle,
   Scale
@@ -18,7 +18,7 @@ export default function DisputePage({ walletAddress }) {
 
   useEffect(() => {
     if (!walletAddress) return;
-    
+
     const q = query(
       collection(db, "disputes"),
       where("status", "!=", "Deleted") // Simplified query
@@ -84,8 +84,8 @@ export default function DisputePage({ walletAddress }) {
             </div>
           ) : (
             disputes.map(d => (
-              <motion.div 
-                key={d.id} 
+              <motion.div
+                key={d.id}
                 layoutId={d.id}
                 className="dispute-item-card"
                 onClick={() => setSelectedDispute(d)}
@@ -123,20 +123,20 @@ export default function DisputePage({ walletAddress }) {
           <div style={{ display: 'flex', gap: '32px', marginTop: '32px' }}>
             <div style={{ flex: 1 }}>
               <h2 style={{ color: '#fff', fontSize: '1.8rem', fontWeight: 800, marginBottom: '24px' }}>Case Details</h2>
-              
-              <div style={{ background: 'rgba(255,255,255,0.03)', borderRadius: '20px', padding: '24px', marginBottom: '24px' }}>
+
+              <div style={{ background: '#FFFFFF', borderRadius: '20px', padding: '24px', marginBottom: '24px' }}>
                 <div style={{ color: '#a78bfa', fontSize: '0.8rem', fontWeight: 800, textTransform: 'uppercase', marginBottom: '8px' }}>Description</div>
                 <p style={{ color: 'rgba(255,255,255,0.7)', lineHeight: 1.6, margin: 0 }}>{selectedDispute.description}</p>
               </div>
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
-                <div style={{ padding: '20px', background: 'rgba(255,255,255,0.03)', borderRadius: '16px' }}>
+                <div style={{ padding: '20px', background: '#FFFFFF', borderRadius: '16px' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '10px', color: '#fff', fontSize: '0.9rem', marginBottom: '4px' }}>
                     <User size={16} color="#60a5fa" /> Initiator
                   </div>
                   <div style={{ color: 'rgba(255,255,255,0.4)', fontSize: '0.75rem', fontFamily: 'monospace' }}>{selectedDispute.initiator}</div>
                 </div>
-                <div style={{ padding: '20px', background: 'rgba(255,255,255,0.03)', borderRadius: '16px' }}>
+                <div style={{ padding: '20px', background: '#FFFFFF', borderRadius: '16px' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '10px', color: '#fff', fontSize: '0.9rem', marginBottom: '4px' }}>
                     <User size={16} color="#f472b6" /> Defendant
                   </div>
@@ -153,13 +153,13 @@ export default function DisputePage({ walletAddress }) {
                 </p>
 
                 <div className="vote-btns">
-                  <button 
+                  <button
                     className={`vote-btn ${selectedDispute.votes?.[selectedDispute.initiator === walletAddress ? 'initiator' : 'counterParty'] === 'refund' ? 'active refund' : ''}`}
                     onClick={() => handleVote(selectedDispute.id, 'refund')}
                   >
                     Refund Client
                   </button>
-                  <button 
+                  <button
                     className={`vote-btn ${selectedDispute.votes?.[selectedDispute.initiator === walletAddress ? 'initiator' : 'counterParty'] === 'release' ? 'active release' : ''}`}
                     onClick={() => handleVote(selectedDispute.id, 'release')}
                   >

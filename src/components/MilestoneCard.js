@@ -63,11 +63,11 @@ export default function MilestoneCard({
   const reason = disabledReason();
 
   return (
-    <div data-testid={`milestone-card-${index}`} style={{ border: "1px solid rgba(255,255,255,0.08)", borderRadius: 12, padding: 14, marginBottom: 10, background: "rgba(255,255,255,0.02)" }}>
+    <div data-testid={`milestone-card-${index}`} style={{ border: "1px solid #DCE6E2", borderRadius: 12, padding: 14, marginBottom: 10, background: "#FFFFFF" }}>
       <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "flex-start", flexWrap: "wrap" }}>
         <div>
           <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
-            <strong style={{ color: "#fff" }}>Milestone #{index + 1}</strong>
+            <strong style={{ color: "#071F29" }}>Milestone #{index + 1}</strong>
             {isCurrent && <span style={{ fontSize: "0.7rem", padding: "2px 8px", borderRadius: 999, background: "rgba(99,102,241,0.15)", color: "#a5b4fc" }}>Current</span>}
           </div>
           <div style={{ color: "#34d399", fontWeight: 700, fontSize: "0.95rem" }}>{formatXlm(milestone.amount)}</div>
@@ -91,12 +91,12 @@ export default function MilestoneCard({
           <div style={{ color: "#fca5a5" }}><strong>Work URL:</strong> Invalid/unsafe URL (https required).</div>
         )}
         {historicalUrlUnavailable && (
-          <div style={{ color: "rgba(255,255,255,0.55)" }}><strong>Submission history:</strong> Submission history unavailable (contract stores only current job-level work URL).</div>
+          <div style={{ color: "#52676D" }}><strong>Submission history:</strong> Submission history unavailable (contract stores only current job-level work URL).</div>
         )}
         {!canShowWorkUrl && !historicalUrlUnavailable && <div><strong>Submission:</strong> No submission recorded for this milestone.</div>}
       </div>
 
-      {reason && <div style={{ marginTop: 8, fontSize: "0.75rem", color: "rgba(255,255,255,0.5)" }}>{reason}</div>}
+      {reason && <div style={{ marginTop: 8, fontSize: "0.75rem", color: "#52676D" }}>{reason}</div>}
 
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 10 }}>
         {isFreelancer && canFreelancerSubmit && (
@@ -104,7 +104,7 @@ export default function MilestoneCard({
             data-testid={`submit-milestone-${index}`}
             onClick={() => onSubmit?.(job, index)}
             disabled={submitting}
-            style={{ padding: "8px 12px", borderRadius: 8, border: "none", background: "linear-gradient(135deg,#7c3aed,#4f46e5)", color: "#fff", fontWeight: 700, cursor: submitting ? "not-allowed" : "pointer" }}
+            style={{ padding: "8px 12px", borderRadius: 8, border: "none", background: "linear-gradient(135deg,#7c3aed,#4f46e5)", color: "#071F29", fontWeight: 700, cursor: submitting ? "not-allowed" : "pointer" }}
           >
             {submitting ? "Submitting..." : "Submit Milestone"}
           </button>
@@ -114,7 +114,7 @@ export default function MilestoneCard({
             data-testid={`approve-milestone-${index}`}
             onClick={() => onApprove?.(job, index)}
             disabled={approving}
-            style={{ padding: "8px 12px", borderRadius: 8, border: "none", background: "linear-gradient(135deg,#059669,#047857)", color: "#fff", fontWeight: 700, cursor: approving ? "not-allowed" : "pointer" }}
+            style={{ padding: "8px 12px", borderRadius: 8, border: "none", background: "linear-gradient(135deg,#059669,#047857)", color: "#071F29", fontWeight: 700, cursor: approving ? "not-allowed" : "pointer" }}
           >
             {approving ? "Releasing..." : "Approve & Release"}
           </button>
@@ -129,7 +129,7 @@ export default function MilestoneCard({
           </button>
         )}
         {safeWorkUrl && (
-          <a href={safeWorkUrl} target="_blank" rel="noopener noreferrer" style={{ padding: "8px 12px", borderRadius: 8, border: "1px solid rgba(255,255,255,0.12)", color: "#e5e7eb", textDecoration: "none", fontSize: "0.82rem" }}>
+          <a href={safeWorkUrl} target="_blank" rel="noopener noreferrer" style={{ padding: "8px 12px", borderRadius: 8, border: "1px solid #DCE6E2", color: "#e5e7eb", textDecoration: "none", fontSize: "0.82rem" }}>
             Open Submitted Work
           </a>
         )}

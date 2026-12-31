@@ -162,10 +162,10 @@ const ActivityPage = () => {
 
   const filteredActivities = useMemo(() => {
     return activities.filter(act => {
-      const matchesSearch = 
-        act.title.toLowerCase().includes(searchQuery.toLowerCase()) || 
+      const matchesSearch =
+        act.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
         act.description.toLowerCase().includes(searchQuery.toLowerCase());
-      
+
       if (!matchesSearch) return false;
       if (filter === "all") return true;
       if (filter === "finance") return act.type.includes("payment") || act.title.includes("Released");
@@ -185,7 +185,7 @@ const ActivityPage = () => {
       minHeight: "100vh"
     }}>
       {/* Dynamic Header */}
-      <motion.div 
+      <motion.div
         initial={{ opacity: 0, y: -20 }}
         animate={{ opacity: 1, y: 0 }}
         style={{
@@ -194,8 +194,8 @@ const ActivityPage = () => {
         }}
       >
         <div style={{ flex: 1 }}>
-          <h1 style={{ 
-            fontSize: "2.5rem", fontWeight: 800, margin: 0, 
+          <h1 style={{
+            fontSize: "2.5rem", fontWeight: 800, margin: 0,
             background: isDark ? "linear-gradient(135deg, #fff 0%, #94a3b8 100%)" : "linear-gradient(135deg, #0f172a 0%, #475569 100%)",
             WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent"
           }}>
@@ -208,10 +208,10 @@ const ActivityPage = () => {
 
         <div style={{ display: "flex", gap: "12px" }}>
           <div style={{ position: "relative" }}>
-            <Search size={16} style={{ position: "absolute", left: "12px", top: "50%", transform: "translateY(-50%)", color: "rgba(255,255,255,0.4)" }} />
-            <input 
-              type="text" 
-              placeholder="Search..." 
+            <Search size={16} style={{ position: "absolute", left: "12px", top: "50%", transform: "translateY(-50%)", color: "#63777D" }} />
+            <input
+              type="text"
+              placeholder="Search..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               style={{
@@ -239,10 +239,10 @@ const ActivityPage = () => {
       </motion.div>
 
       {/* Modern Filter Tabs */}
-      <div style={{ 
-        display: "flex", gap: "10px", marginBottom: "32px", overflowX: "auto", 
-        padding: "6px", background: isDark ? "rgba(255,255,255,0.02)" : "rgba(0,0,0,0.02)", 
-        borderRadius: "16px", width: "fit-content" 
+      <div style={{
+        display: "flex", gap: "10px", marginBottom: "32px", overflowX: "auto",
+        padding: "6px", background: isDark ? "rgba(255,255,255,0.02)" : "rgba(0,0,0,0.02)",
+        borderRadius: "16px", width: "fit-content"
       }}>
         {["all", "finance", "jobs", "blockchain"].map(t => (
           <button
@@ -266,8 +266,8 @@ const ActivityPage = () => {
         <AnimatePresence mode="popLayout">
           {loading ? (
             Array.from({ length: 6 }).map((_, i) => (
-              <div key={i} style={{ 
-                height: "80px", borderRadius: "20px", 
+              <div key={i} style={{
+                height: "80px", borderRadius: "20px",
                 background: isDark ? "rgba(255,255,255,0.02)" : "rgba(0,0,0,0.02)",
                 animation: "pulse 1.5s infinite"
               }} />
@@ -304,7 +304,7 @@ const ActivityPage = () => {
                     <h3 style={{ margin: 0, fontSize: "1rem", fontWeight: 700, color: isDark ? "#fff" : "#1e293b" }}>{act.title}</h3>
                     <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
                       {act.hash && (
-                        <a 
+                        <a
                           href={getExplorerLink(act.hash)} target="_blank" rel="noreferrer"
                           style={{ color: "rgba(99,102,241,0.6)", fontSize: "0.7rem", display: "flex", alignItems: "center", gap: "4px", textDecoration: "none" }}
                           onMouseEnter={e => e.currentTarget.style.color = "#818cf8"}
@@ -335,7 +335,7 @@ const ActivityPage = () => {
         </AnimatePresence>
       </div>
 
-      <div style={{ 
+      <div style={{
         marginTop: "40px", textAlign: "center", padding: "20px",
         borderTop: isDark ? "1px solid rgba(255,255,255,0.05)" : "1px solid rgba(0,0,0,0.05)",
         color: "rgba(128,128,128,0.5)", fontSize: "0.8rem", display: "flex", justifyContent: "center", gap: "20px"

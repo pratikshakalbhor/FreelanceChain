@@ -2,10 +2,17 @@
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom";
 
-jest.mock("@stellar/stellar-sdk", () => ({
-  StrKey: { isValidEd25519PublicKey: (a) => typeof a === "string" && /^G[A-Z2-7]{55}$/.test(a) },
-  rpc: { Api: { isSimulationError: () => false } },
-}));
+jest.mock("@stellar/stellar-sdk", () => {
+  const loadAccount = jest.fn();
+  return {
+    StrKey: { isValidEd25519PublicKey: (a) => typeof a === "string" && /^G[A-Z2-7]{55}$/.test(a) },
+    rpc: { Api: { isSimulationError: () => false } },
+    Horizon: { Server: function () { return { loadAccount }; } },
+    __mock: { loadAccount },
+  };
+});
+const { __mock } = require("@stellar/stellar-sdk");
+const mockLoadAccount = __mock.loadAccount;
 
 
 const mockHandlePostJob = jest.fn();
@@ -70,6 +77,10 @@ const CLIENT_WALLET = "GC2ZFNHK5CO4ZKUBJAN5U7NBTQZIZEDTEFCYUKN4YYIWQLQISXZOPLSU"
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockLoadAccount.mockResolvedValue({
+    subentry_count: 0, num_sponsoring: 0, num_sponsored: 0,
+    balances: [{ asset_type: 'native', balance: '9999.0000000', selling_liabilities: '0.0000000', buying_liabilities: '0.0000000' }],
+  });
   localStorage.clear();
   mockEscrow.loading = false;
   mockHandlePostJob.mockResolvedValue({ success: true, hash: "tx123", jobId: 42 });
@@ -247,7 +258,7 @@ describe("Escrow creation / gig workflow", () => {
     const btn = screen.getByRole("button", { name: /Create & Fund Escrow/i });
     fireEvent.click(btn);
     fireEvent.click(btn);
-    expect(mockHandlePostJob).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(mockHandlePostJob).toHaveBeenCalledTimes(1));
     resolvePost({ success: true, hash: "tx", jobId: 1 });
     await waitFor(() => expect(mockHandlePostJob).toHaveBeenCalledTimes(1));
   });
@@ -338,6 +349,41 @@ describe("Escrow creation / gig workflow", () => {
     renderPage(<EscrowPage walletAddress="GDIFFERENTWALLETAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" />);
     fireEvent.click(screen.getByText(/Post a Custom Job/i));
     expect(screen.queryByText(/Pending escrow recovery/i)).not.toBeInTheDocument();
+  });
+
+  test("insufficient spendable XLM balance blocks funding (reserve/liabilities/fees considered)", async () => {
+    mockLoadAccount.mockResolvedValueOnce({
+      subentry_count: 0, num_sponsoring: 0, num_sponsored: 0,
+      balances: [{ asset_type: "native", balance: "1.0000000", selling_liabilities: "0.0000000", buying_liabilities: "0.0000000" }],
+    });
+    await openCustom();
+    fillValidCustom({ budget: "5", milestone: "5" });
+    acceptAndConfirm();
+    fireEvent.click(screen.getByRole("button", { name: /Create & Fund Escrow/i }));
+    expect(await screen.findByText(/Insufficient spendable XLM balance/i)).toBeInTheDocument();
+    expect(mockHandlePostJob).not.toHaveBeenCalled();
+  });
+
+  test("unfunded Stellar account blocks funding preflight", async () => {
+    const err = new Error("Not Found");
+    err.response = { status: 404 };
+    mockLoadAccount.mockRejectedValueOnce(err);
+    await openCustom();
+    fillValidCustom({});
+    acceptAndConfirm();
+    fireEvent.click(screen.getByRole("button", { name: /Create & Fund Escrow/i }));
+    expect(await screen.findByText(/not activated on Stellar Testnet/i)).toBeInTheDocument();
+    expect(mockHandlePostJob).not.toHaveBeenCalled();
+  });
+
+  test("Horizon unavailable fails closed and does not fabricate balance or submit funding", async () => {
+    mockLoadAccount.mockRejectedValueOnce(new Error("Network down"));
+    await openCustom();
+    fillValidCustom({});
+    acceptAndConfirm();
+    fireEvent.click(screen.getByRole("button", { name: /Create & Fund Escrow/i }));
+    expect(await screen.findByText(/Could not verify your XLM balance/i)).toBeInTheDocument();
+    expect(mockHandlePostJob).not.toHaveBeenCalled();
   });
 
   test("missing contract configuration surfaces config error and does not fund", async () => {

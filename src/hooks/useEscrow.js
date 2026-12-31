@@ -84,7 +84,7 @@ export const unitsToStroops = (units) => {
 
 const buildSignSubmit = async (txUnsigned, walletType, label, onStatus, onSubmitted) => {
   if (!walletType) {
-    throw new Error("No wallet connected. Please connect Freighter, Albedo, or xBull first.");
+    throw new Error("Wallet signing session is not available. Please reconnect your Freighter or xBull wallet, then try again.");
   }
   const isSoroban = txUnsigned.operations.some(op => op.type === "invokeHostFunction" || op.type === "invokeContractFunction");
   let assembled = txUnsigned;
@@ -297,6 +297,7 @@ export const useEscrow = () => {
 
   const ensureConnected = () => {
     if (!walletAddress) throw new Error("Connect a wallet first.");
+    if (!walletType) throw new Error("Wallet signing session is not available. Please reconnect your wallet and try again.");
     if (!ESCROW_CONTRACT_CONFIGURED) {
       throw new Error("Escrow contract is not configured. Set REACT_APP_ESCROW_CONTRACT_ID to a deployed Phase 2.2 testnet contract address.");
     }

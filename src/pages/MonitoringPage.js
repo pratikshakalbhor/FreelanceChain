@@ -34,7 +34,7 @@ export default function MonitoringPage({ walletAddress }) {
     const start = performance.now();
     try {
       const horizonServer = new StellarSdk.Horizon.Server(HORIZON_URL);
-      
+
       // Fetch in parallel
       const [account, txRes, totalSim] = await Promise.all([
         horizonServer.loadAccount(walletAddress).catch(() => null),
@@ -120,7 +120,7 @@ export default function MonitoringPage({ walletAddress }) {
   // ── Helpers ───────────────────────────────────────────────────────────────
   const formatTime = (date) => date.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 
-  const MetricCard = ({ label, value, sub, color = "#6366f1", icon: Icon }) => (
+  const MetricCard = ({ label, value, sub, color = "#087F5B", icon: Icon }) => (
     <motion.div variants={itemVariants} style={{
       background: isDark ? "rgba(255,255,255,0.04)" : "#fff",
       border: isDark ? "1px solid rgba(255,255,255,0.08)" : "1px solid rgba(0,0,0,0.08)",
@@ -144,20 +144,20 @@ export default function MonitoringPage({ walletAddress }) {
     const isHealthy = status?.includes('healthy');
     const isError = status?.includes('degraded') || status?.includes('unhealthy');
     return (
-      <div style={{ 
-        padding: "12px 16px", 
-        background: isDark ? "rgba(255,255,255,0.03)" : "#f8fafc", 
-        borderRadius: "14px", 
+      <div style={{
+        padding: "12px 16px",
+        background: isDark ? "rgba(255,255,255,0.03)" : "#f8fafc",
+        borderRadius: "14px",
         border: `1px solid ${isHealthy ? 'rgba(16,185,129,0.2)' : isError ? 'rgba(239,68,68,0.2)' : 'rgba(255,255,255,0.05)'}`,
         display: "flex", alignItems: "center", gap: "12px", minWidth: "220px"
       }}>
-        <div style={{ 
-          width: "10px", height: "10px", borderRadius: "50%", 
+        <div style={{
+          width: "10px", height: "10px", borderRadius: "50%",
           background: isHealthy ? "#10b981" : isError ? "#ef4444" : "#64748b",
           boxShadow: isHealthy ? "0 0 10px #10b981" : "none"
         }} />
         <div>
-          <div style={{ fontSize: "0.85rem", fontWeight: 700, color: isDark ? "#fff" : "#1a1a2e" }}>{label}</div>
+          <div style={{ fontSize: "0.85rem", fontWeight: 700, color: "#102A24" }}>{label}</div>
           <div style={{ fontSize: "0.7rem", color: isHealthy ? "#10b981" : isError ? "#ef4444" : "#64748b", fontFamily: "monospace" }}>
             {status || 'checking...'}
           </div>
@@ -192,7 +192,7 @@ export default function MonitoringPage({ walletAddress }) {
               </div>
             </div>
             <button onClick={async () => { setLoading(true); await fetchStellarData(); setLoading(false); setLastRefresh(new Date()); }}
-              style={{ padding: "10px 20px", background: "linear-gradient(135deg, #7c3aed, #4f46e5)", border: "none", borderRadius: "12px", color: "#fff", cursor: "pointer", fontSize: "0.85rem", fontWeight: 700, boxShadow: "0 4px 15px rgba(124,58,237,0.3)" }}>
+              style={{ padding: "10px 20px", background: "linear-gradient(135deg, #7c3aed, #4f46e5)", border: "none", borderRadius: "12px", color: "#071F29", cursor: "pointer", fontSize: "0.85rem", fontWeight: 700, boxShadow: "0 4px 15px rgba(124,58,237,0.3)" }}>
               Refresh Engine
             </button>
           </div>
@@ -213,10 +213,10 @@ export default function MonitoringPage({ walletAddress }) {
           <h2 style={{ fontSize: "0.85rem", fontWeight: 800, color: isDark ? "rgba(255,255,255,0.5)" : "rgba(0,0,0,0.5)", margin: "0 0 16px", textTransform: "uppercase", letterSpacing: "1px" }}>Network & Marketplace Overview</h2>
         </motion.div>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))", gap: "20px", marginBottom: "40px" }}>
-          <MetricCard label="Total Jobs Cached" value={totalJobs} sub="On-chain contract" color="#6366f1" />
+          <MetricCard label="Total Jobs Cached" value={totalJobs} sub="On-chain contract" color="#087F5B" />
           <MetricCard label="Wallet Balance" value={`${xlmBalance} XLM`} sub="Connected address" color="#10b981" />
-          <MetricCard label="Active Chats" value={totalChats} sub="Firebase RTDB" color="#a78bfa" />
-          <MetricCard label="Notifications" value={totalNotifications} sub="Sent alerts" color="#38bdf8" />
+          <MetricCard label="Active Chats" value={totalChats} sub="Firebase RTDB" color="#087F5B" />
+          <MetricCard label="Notifications" value={totalNotifications} sub="Sent alerts" color="#087F5B" />
         </div>
 
         {/* Performance & Scalability Metrics */}
@@ -224,19 +224,19 @@ export default function MonitoringPage({ walletAddress }) {
           <h2 style={{ fontSize: "0.85rem", fontWeight: 800, color: isDark ? "rgba(255,255,255,0.5)" : "rgba(0,0,0,0.5)", margin: "0 0 16px", textTransform: "uppercase", letterSpacing: "1px" }}>Scalability Telemetry</h2>
         </motion.div>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))", gap: "20px", marginBottom: "40px" }}>
-          <MetricCard label="Avg API Latency" value={`${report.performance.avgLatency}ms`} sub={`${report.performance.successRate} success rate`} color="#8b5cf6" icon={Zap} />
-          <MetricCard label="Cache Efficiency" value={report.cache.hitRate} sub={`${report.cache.memorySize} items in L1 Memory`} color="#10b981" icon={Database} />
-          <MetricCard label="Request Queue" value={report.sorobanQueue.pending + report.horizonQueue.pending} sub={`${report.sorobanQueue.active + report.horizonQueue.active} active requests`} color="#f59e0b" icon={Activity} />
-          <MetricCard label="Memory Load" value={report.performance.memory ? `${report.performance.memory.usage}` : "N/A"} sub={report.performance.memory ? `${report.performance.memory.usedMB}MB used` : "No API support"} color="#3b82f6" icon={Cpu} />
+          <MetricCard label="Avg API Latency" value={report.performance.avgLatency != null && !Number.isNaN(Number(report.performance.avgLatency)) ? `${Number(report.performance.avgLatency).toFixed(0)}ms` : "Unavailable"} sub={report.performance.successRate || "Unavailable"} color="#087F5B" icon={Zap} />
+          <MetricCard label="Cache Efficiency" value={report.cache.hitRate || "Unavailable"} sub={`${report.cache.memorySize ?? 0} items in L1 Memory`} color="#10b981" icon={Database} />
+          <MetricCard label="Request Queue" value={(Number(report.sorobanQueue?.pending||0) + Number(report.horizonQueue?.pending||0))} sub={`${(Number(report.sorobanQueue?.active||0) + Number(report.horizonQueue?.active||0))} active requests`} color="#925600" icon={Activity} />
+          <MetricCard label="Memory Load" value={report.performance?.memory?.usage || "Unavailable"} sub={report.performance?.memory?.usedMB != null ? `${report.performance.memory.usedMB}MB used` : "No browser memory data"} color="#087F5B" icon={Cpu} />
         </div>
 
         {/* Recent On-chain Activity */}
         {recentTxs.length > 0 && (
           <motion.div variants={itemVariants} style={{ background: isDark ? "rgba(255,255,255,0.04)" : "#fff", border: isDark ? "1px solid rgba(255,255,255,0.08)" : "1px solid rgba(0,0,0,0.08)", borderRadius: "20px", padding: "24px", marginBottom: "40px" }}>
-            <h3 style={{ fontSize: "1.1rem", fontWeight: 800, color: isDark ? "#fff" : "#1a1a2e", marginBottom: "20px" }}>Recent Node Transactions</h3>
+            <h3 style={{ fontSize: "1.1rem", fontWeight: 800, color: "#102A24", marginBottom: "20px" }}>Recent Node Transactions</h3>
             <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
               {recentTxs.map((tx, i) => (
-                <div key={i} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "12px 16px", background: isDark ? "rgba(255,255,255,0.02)" : "#f8fafc", borderRadius: "12px", border: isDark ? "1px solid rgba(255,255,255,0.05)" : "1px solid #e2e8f0" }}>
+                <div key={i} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "12px 16px", background: "#F9FBFA", borderRadius: "12px", border: "1px solid #DCE5E0" }}>
                   <div>
                     <div style={{ fontSize: "0.85rem", fontFamily: "monospace", color: isDark ? "#a78bfa" : "#6366f1", fontWeight: 700 }}>
                       {tx.hash?.slice(0, 8)}...{tx.hash?.slice(-8)}
@@ -258,10 +258,10 @@ export default function MonitoringPage({ walletAddress }) {
 
         {/* Detailed Scalability Stats */}
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(350px, 1fr))", gap: "24px", marginBottom: "40px" }}>
-          
+
           {/* Request Logic */}
           <motion.div variants={itemVariants} style={{ background: isDark ? "rgba(255,255,255,0.04)" : "#fff", border: isDark ? "1px solid rgba(255,255,255,0.08)" : "1px solid rgba(0,0,0,0.08)", borderRadius: "20px", padding: "24px" }}>
-            <h3 style={{ fontSize: "1.1rem", fontWeight: 800, color: isDark ? "#fff" : "#1a1a2e", marginBottom: "20px", display: "flex", alignItems: "center", gap: "10px" }}>
+            <h3 style={{ fontSize: "1.1rem", fontWeight: 800, color: "#102A24", marginBottom: "20px", display: "flex", alignItems: "center", gap: "10px" }}>
               <Activity size={20} color="#f59e0b" /> Request Scheduler
             </h3>
             <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
@@ -269,23 +269,23 @@ export default function MonitoringPage({ walletAddress }) {
                  { name: "Soroban (Stricter)", stats: report.sorobanQueue, color: "#8b5cf6" },
                  { name: "Horizon (Lenient)", stats: report.horizonQueue, color: "#3b82f6" }
                ].map(q => (
-                 <div key={q.name} style={{ padding: "16px", background: isDark ? "rgba(255,255,255,0.02)" : "#f8fafc", borderRadius: "14px" }}>
+                 <div key={q.name} style={{ padding: "16px", background: "#F9FBFA", borderRadius: "14px" }}>
                     <div style={{ fontSize: "0.85rem", fontWeight: 700, marginBottom: "12px", color: q.color }}>{q.name} Queue</div>
                     <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
                        <div>
-                         <div style={{ fontSize: "0.65rem", color: "rgba(255,255,255,0.4)", textTransform: "uppercase" }}>Queued</div>
+                         <div style={{ fontSize: "0.65rem", color: "#63777D", textTransform: "uppercase" }}>Queued</div>
                          <div style={{ fontSize: "1.1rem", fontWeight: 800 }}>{q.stats.queued}</div>
                        </div>
                        <div>
-                         <div style={{ fontSize: "0.65rem", color: "rgba(255,255,255,0.4)", textTransform: "uppercase" }}>Deduplicated</div>
+                         <div style={{ fontSize: "0.65rem", color: "#63777D", textTransform: "uppercase" }}>Deduplicated</div>
                          <div style={{ fontSize: "1.1rem", fontWeight: 800, color: "#10b981" }}>{q.stats.deduplicated}</div>
                        </div>
                        <div>
-                         <div style={{ fontSize: "0.65rem", color: "rgba(255,255,255,0.4)", textTransform: "uppercase" }}>Completed</div>
+                         <div style={{ fontSize: "0.65rem", color: "#63777D", textTransform: "uppercase" }}>Completed</div>
                          <div style={{ fontSize: "1.1rem", fontWeight: 800 }}>{q.stats.completed}</div>
                        </div>
                        <div>
-                         <div style={{ fontSize: "0.65rem", color: "rgba(255,255,255,0.4)", textTransform: "uppercase" }}>Failed</div>
+                         <div style={{ fontSize: "0.65rem", color: "#63777D", textTransform: "uppercase" }}>Failed</div>
                          <div style={{ fontSize: "1.1rem", fontWeight: 800, color: q.stats.failed > 0 ? "#ef4444" : "inherit" }}>{q.stats.failed}</div>
                        </div>
                     </div>
@@ -296,20 +296,20 @@ export default function MonitoringPage({ walletAddress }) {
 
           {/* Performance Log */}
           <motion.div variants={itemVariants} style={{ background: isDark ? "rgba(255,255,255,0.04)" : "#fff", border: isDark ? "1px solid rgba(255,255,255,0.08)" : "1px solid rgba(0,0,0,0.08)", borderRadius: "20px", padding: "24px" }}>
-            <h3 style={{ fontSize: "1.1rem", fontWeight: 800, color: isDark ? "#fff" : "#1a1a2e", marginBottom: "20px", display: "flex", alignItems: "center", gap: "10px" }}>
+            <h3 style={{ fontSize: "1.1rem", fontWeight: 800, color: "#102A24", marginBottom: "20px", display: "flex", alignItems: "center", gap: "10px" }}>
               <ShieldAlert size={20} color="#ef4444" /> System Anomalies
             </h3>
             <div style={{ display: "flex", flexDirection: "column", gap: "10px", maxHeight: "300px", overflowY: "auto" }}>
                {report.performance.errors.recent.length === 0 ? (
-                 <div style={{ padding: "40px 20px", textAlign: "center", color: "rgba(255,255,255,0.3)", fontSize: "0.85rem" }}>
+                 <div style={{ padding: "40px 20px", textAlign: "center", color: "#63777D", fontSize: "0.85rem" }}>
                     No anomalies detected in the current session.
                  </div>
                ) : (
                  report.performance.errors.recent.map((err, i) => (
                    <div key={i} style={{ padding: "12px", background: "rgba(239,68,68,0.05)", border: "1px solid rgba(239,68,68,0.1)", borderRadius: "10px" }}>
                       <div style={{ fontSize: "0.7rem", color: "#f87171", fontWeight: 700, textTransform: "uppercase" }}>{err.source}</div>
-                      <div style={{ fontSize: "0.8rem", color: "rgba(255,255,255,0.7)", marginTop: "4px" }}>{err.message}</div>
-                      <div style={{ fontSize: "0.65rem", color: "rgba(255,255,255,0.3)", marginTop: "6px" }}>{new Date(err.timestamp).toLocaleTimeString()}</div>
+                      <div style={{ fontSize: "0.8rem", color: "#203C42", marginTop: "4px" }}>{err.message}</div>
+                      <div style={{ fontSize: "0.65rem", color: "#63777D", marginTop: "6px" }}>{new Date(err.timestamp).toLocaleTimeString()}</div>
                    </div>
                  ))
                )}
@@ -323,7 +323,7 @@ export default function MonitoringPage({ walletAddress }) {
         </div>
 
         {/* Footer */}
-        <motion.div variants={itemVariants} style={{ textAlign: "center", padding: "40px 0", color: isDark ? "rgba(255,255,255,0.3)" : "rgba(0,0,0,0.3)", fontSize: "0.8rem", borderTop: "1px solid rgba(255,255,255,0.05)" }}>
+        <motion.div variants={itemVariants} style={{ textAlign: "center", padding: "40px 0", color: isDark ? "rgba(255,255,255,0.3)" : "rgba(0,0,0,0.3)", fontSize: "0.8rem", borderTop: "1px solid #DCE6E2" }}>
           <div style={{ fontWeight: 700, marginBottom: "4px" }}>FreelanceChain Scalability Engine v2.0</div>
           <div>Stellar Testnet • Intelligent Request Queue • Multi-Layer Cache • Latency Tracking</div>
         </motion.div>

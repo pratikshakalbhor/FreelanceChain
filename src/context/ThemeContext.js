@@ -1,31 +1,17 @@
-import React, { createContext, useState, useContext, useEffect } from 'react';
+﻿import React, { createContext, useContext, useEffect } from 'react';
 
-export const ThemeContext = createContext();
+export const ThemeContext = createContext({ isDark: false, toggleTheme: () => {} });
 
 export const ThemeProvider = ({ children }) => {
-  // Check local storage for saved theme, default to dark
-  const [isDark, setIsDark] = useState(() => {
-    const saved = localStorage.getItem('freelancechain_dark_theme');
-    return saved !== null ? JSON.parse(saved) : true;
-  });
-
   useEffect(() => {
-    localStorage.setItem('freelancechain_dark_theme', JSON.stringify(isDark));
-
-    // Optional: apply class to body for global styles if needed
-    if (isDark) {
-      document.body.classList.add('dark-theme');
-      document.body.classList.remove('light-theme');
-    } else {
-      document.body.classList.add('light-theme');
-      document.body.classList.remove('dark-theme');
-    }
-  }, [isDark]);
-
-  const toggleTheme = () => setIsDark(!isDark);
+    // Remove obsolete theme preference; app uses one permanent light design.
+    try { localStorage.removeItem('freelancechain_dark_theme'); } catch {}
+    document.body.classList.add('light-theme');
+    document.body.classList.remove('dark-theme');
+  }, []);
 
   return (
-    <ThemeContext.Provider value={{ isDark, toggleTheme }}>
+    <ThemeContext.Provider value={{ isDark: false, toggleTheme: () => {} }}>
       {children}
     </ThemeContext.Provider>
   );

@@ -7,8 +7,9 @@ import {
 import { db } from "../firebase";
 import {
   collection, query, where, onSnapshot,
-  doc, updateDoc, addDoc, getDoc, serverTimestamp
+  doc, getDoc
 } from "firebase/firestore";
+import { rejectProposalTrusted, selectProposalTrusted } from "../utils/proposalUtils";
 
 const shortenAddr = (addr) => {
   if (!addr || typeof addr !== "string") return "";
@@ -78,8 +79,12 @@ export default function ViewApplicantsModal({
     if (String(walletAddress) !== jobClient) { alert("Only the job owner can assign a freelancer."); return; }
     const statusKey = (job?.status && typeof job.status === "object") ? Object.keys(job.status)[0] : job?.status;
     if (!(statusKey === "Open" || statusKey === 0 || statusKey === "0")) { alert("Job is not open for assignment."); return; }
+    if (job?.freelancer && String(job.freelancer) !== "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF") { alert("A freelancer is already assigned to this job."); return; }
+    if (proposals.some((p) => p.status === "selected" || p.status === "accepted")) { alert("A freelancer has already been selected/assigned for this job."); return; }
+    if (proposal.status !== "pending") { alert("Only pending proposals can be accepted."); return; }
     if (freelancer === jobClient) { alert("You cannot assign yourself."); return; }
     if (jobArbiter && freelancer === jobArbiter) { alert("Freelancer cannot be the arbitrator."); return; }
+    if (typeof onHire !== "function") { alert("Assignment action is unavailable. Please refresh and try again."); return; }
     if (!window.confirm(`Assign ${shortenAddr(freelancer)} as freelancer for this job? This requires an on-chain wallet transaction.`)) return;
 
     setHiringId(proposal.id);
@@ -87,25 +92,8 @@ export default function ViewApplicantsModal({
       // On-chain assignment is the source of truth.
       await onHire?.(job.id, freelancer, proposal);
 
-      // Off-chain metadata only (non-authoritative).
-      const others = proposals.filter((p) => p.id !== proposal.id && p.status === "pending");
-      await Promise.allSettled([
-        updateDoc(doc(db, "proposals", proposal.id), { status: "selected", selectedAt: serverTimestamp(), onChainAssigned: true }),
-        ...others.map((p) => updateDoc(doc(db, "proposals", p.id), { status: "not_selected", updatedAt: serverTimestamp() })),
-        updateDoc(doc(db, "jobs", String(job.id)), { selectedFreelancer: freelancer, updatedAt: serverTimestamp() }),
-        addDoc(collection(db, "notifications"), {
-          toWallet: freelancer,
-          userId: freelancer,
-          message: "You were selected for a job. Open My Jobs to accept the assignment on-chain.",
-          title: "Job Assignment Pending Acceptance",
-          jobId: String(job.id),
-          jobTitle: job.title,
-          type: "assignment_selected",
-          read: false,
-          timestamp: serverTimestamp(),
-          createdAt: new Date(),
-        }),
-      ]);
+      // Proposal selection persisted via trusted backend (on-chain assignment already confirmed by caller flow).
+      try { await selectProposalTrusted(proposal.id); } catch (e) { console.warn("Proposal selection metadata sync failed:", e); }
 
       alert("Freelancer assigned on-chain. They must accept the assignment from My Jobs.");
       onClose();
@@ -118,14 +106,15 @@ export default function ViewApplicantsModal({
   };
 
   const handleReject = async (proposal) => {
+    const jobClient = String(job?.client || "");
+    if (String(walletAddress) !== jobClient) { alert("Only the job owner can reject proposals."); return; }
+    if (proposal.status !== "pending") { alert("Only pending proposals can be rejected."); return; }
     try {
-      await updateDoc(doc(db, "proposals", proposal.id), {
-        status: "rejected",
-        rejectedAt: serverTimestamp(),
-      });
+      await rejectProposalTrusted(proposal.id);
       alert("Application rejected");
     } catch (e) {
       console.error("Reject error:", e);
+      alert(e?.message || "Failed to reject proposal. Please try again.");
     }
   };
 
@@ -158,12 +147,12 @@ export default function ViewApplicantsModal({
               width: "40px", height: "40px", borderRadius: "50%",
               background: "linear-gradient(135deg, #6366f1, #a855f7)",
               display: "flex", alignItems: "center", justifyContent: "center",
-              color: "#fff", fontWeight: 800, fontSize: "0.85rem",
+              color: "#071F29", fontWeight: 800, fontSize: "0.85rem",
             }}>
               {proposal.freelancerAddress?.slice(0, 2).toUpperCase()}
             </div>
             <div>
-              <div style={{ color: "#fff", fontWeight: 700, fontSize: "0.9rem", display: "flex", alignItems: "center", gap: "8px" }}>
+              <div style={{ color: "#071F29", fontWeight: 700, fontSize: "0.9rem", display: "flex", alignItems: "center", gap: "8px" }}>
                 {shortenAddr(proposal.freelancerAddress)}
                 {profile.rating && (
                   <span style={{ color: "#fbbf24", fontSize: "0.75rem", display: "flex", alignItems: "center", gap: "2px" }}>
@@ -176,9 +165,9 @@ export default function ViewApplicantsModal({
           </div>
           <div style={{ textAlign: "right" }}>
             <div style={{ color: "#34d399", fontWeight: 800, fontSize: "1rem" }}>{proposal.bidAmount} XLM</div>
-            <div style={{ color: "rgba(255,255,255,0.4)", fontSize: "0.7rem", textTransform: "uppercase" }}>{proposal.status}</div>
+            <div style={{ color: "#63777D", fontSize: "0.7rem", textTransform: "uppercase" }}>{proposal.status}</div>
           </div>
-          <button aria-label="Expand proposal" onClick={() => setExpandedId(isExpanded ? null : proposal.id)} style={{ background: "transparent", border: "none", color: "rgba(255,255,255,0.3)", cursor: "pointer" }}>
+          <button aria-label="Expand proposal" onClick={() => setExpandedId(isExpanded ? null : proposal.id)} style={{ background: "transparent", border: "none", color: "#63777D", cursor: "pointer" }}>
             {isExpanded ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
           </button>
         </div>
@@ -187,15 +176,15 @@ export default function ViewApplicantsModal({
           {isExpanded && (
             <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} style={{ overflow: "hidden" }}>
               <div style={{ marginTop: "16px", paddingTop: "16px", borderTop: "1px solid rgba(255,255,255,0.06)" }}>
-                <div style={{ color: "rgba(255,255,255,0.3)", fontSize: "0.7rem", fontWeight: 600, marginBottom: "8px", display: "flex", alignItems: "center", gap: "6px" }}>
+                <div style={{ color: "#63777D", fontSize: "0.7rem", fontWeight: 600, marginBottom: "8px", display: "flex", alignItems: "center", gap: "6px" }}>
                   <MessageSquare size={12} /> PROPOSAL MESSAGE
                 </div>
-                <p style={{ color: "rgba(255,255,255,0.7)", fontSize: "0.85rem", background: "rgba(255,255,255,0.02)", padding: "12px", borderRadius: "10px", margin: "0 0 16px" }}>
+                <p style={{ color: "#203C42", fontSize: "0.85rem", background: "#FFFFFF", padding: "12px", borderRadius: "10px", margin: "0 0 16px" }}>
                   {proposal.coverLetter || "No message provided."}
                 </p>
                 {profile.skills && profile.skills.length > 0 && (
                   <div style={{ marginBottom: "16px" }}>
-                    <div style={{ color: "rgba(255,255,255,0.3)", fontSize: "0.7rem", fontWeight: 600, marginBottom: "8px" }}>SKILLS</div>
+                    <div style={{ color: "#63777D", fontSize: "0.7rem", fontWeight: 600, marginBottom: "8px" }}>SKILLS</div>
                     <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
                       {profile.skills.map((s) => (
                         <span key={s} style={{ background: "rgba(99,102,241,0.1)", color: "#a5b4fc", fontSize: "0.7rem", padding: "3px 8px", borderRadius: "4px" }}>{s}</span>
@@ -208,7 +197,7 @@ export default function ViewApplicantsModal({
                     <button
                       onClick={() => handleHire(proposal)}
                       disabled={isHiring}
-                      style={{ flex: 1, padding: "10px", background: "linear-gradient(135deg, #10b981, #059669)", border: "none", borderRadius: "8px", color: "#fff", fontWeight: 700, cursor: isHiring ? "not-allowed" : "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: "6px" }}
+                      style={{ flex: 1, padding: "10px", background: "linear-gradient(135deg, #10b981, #059669)", border: "none", borderRadius: "8px", color: "#071F29", fontWeight: 700, cursor: isHiring ? "not-allowed" : "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: "6px" }}
                     >
                       <CheckCircle size={16} /> {isHiring ? "Assigning on-chain..." : "Assign Freelancer"}
                     </button>
@@ -239,24 +228,24 @@ export default function ViewApplicantsModal({
       <motion.div
         initial={{ opacity: 0, scale: 0.95 }}
         animate={{ opacity: 1, scale: 1 }}
-        style={{ background: "#0f172a", border: "1px solid rgba(255,255,255,0.1)", borderRadius: "20px", width: "100%", maxWidth: "550px", padding: "24px", maxHeight: "80vh", overflow: "hidden", display: "flex", flexDirection: "column" }}
+        style={{ background: "#0f172a", border: "1px solid #DCE6E2", borderRadius: "20px", width: "100%", maxWidth: "550px", padding: "24px", maxHeight: "80vh", overflow: "hidden", display: "flex", flexDirection: "column" }}
       >
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "20px" }}>
           <div>
-            <h2 style={{ color: "#fff", fontSize: "1.25rem", margin: 0, display: "flex", alignItems: "center", gap: "10px" }}>
+            <h2 style={{ color: "#071F29", fontSize: "1.25rem", margin: 0, display: "flex", alignItems: "center", gap: "10px" }}>
               <Users size={20} color="#6366f1" /> Applicants
             </h2>
-            <p style={{ color: "rgba(255,255,255,0.4)", fontSize: "0.75rem", margin: "4px 0 0" }}>{job.title} \u2022 {proposals.length} total</p>
+            <p style={{ color: "#63777D", fontSize: "0.75rem", margin: "4px 0 0" }}>{job.title} \u2022 {proposals.length} total</p>
           </div>
-          <button onClick={onClose} style={{ background: "transparent", border: "none", color: "rgba(255,255,255,0.3)", cursor: "pointer" }}>
+          <button onClick={onClose} style={{ background: "transparent", border: "none", color: "#63777D", cursor: "pointer" }}>
             <X size={24} />
           </button>
         </div>
         <div style={{ overflowY: "auto", flex: 1, paddingRight: "4px" }}>
           {loading ? (
-            <div style={{ textAlign: "center", padding: "40px", color: "rgba(255,255,255,0.4)" }}>Loading candidates...</div>
+            <div style={{ textAlign: "center", padding: "40px", color: "#63777D" }}>Loading candidates...</div>
           ) : proposals.length === 0 ? (
-            <div style={{ textAlign: "center", padding: "60px 20px", color: "rgba(255,255,255,0.3)" }}>No applicants yet.</div>
+            <div style={{ textAlign: "center", padding: "60px 20px", color: "#63777D" }}>No applicants yet.</div>
           ) : (
             proposals.map((p, i) => <ProposalCard key={p.id} proposal={p} i={i} />)
           )}

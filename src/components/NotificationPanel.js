@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { Bell, BellOff } from "lucide-react";
-import { getNotifications, markAllAsRead } from "../utils/notificationService";
+import { getNotifications, markAllAsRead, markAsRead } from "../utils/notificationService";
 import { useTheme } from "../context/ThemeContext";
 
 const NotificationPanel = ({ walletAddress }) => {
@@ -36,12 +36,13 @@ const NotificationPanel = ({ walletAddress }) => {
   const handleOpen = async () => {
     setIsOpen(!isOpen);
     if (!isOpen && unreadCount > 0) {
-      await markAllAsRead(walletAddress, notifications);
+      try { await markAllAsRead(walletAddress, notifications); } catch {}
     }
   };
 
   const formatTime = (timestamp) => {
-    const date = new Date(timestamp);
+    const date = new Date(Number(timestamp || 0));
+    if (!Number(timestamp)) return "";
     const now = new Date();
     const diff = now - date;
     if (diff < 60000) return "Just now";
@@ -115,18 +116,12 @@ const NotificationPanel = ({ walletAddress }) => {
             <h3 style={{ margin: 0, fontSize: "1rem", fontWeight: 700, color: isDark ? "#fff" : "#1a1a2e" }}>
                Notifications
             </h3>
-            {unreadCount > 0 && (
-              <span style={{
-                fontSize: "0.75rem",
-                background: "rgba(99,102,241,0.2)",
-                color: "#a78bfa",
-                padding: "2px 8px",
-                borderRadius: "20px",
-                fontWeight: 600,
-              }}>
-                {unreadCount} unread
-              </span>
-            )}
+            <div style={{display:'flex', gap:8, alignItems:'center'}}>
+              {unreadCount > 0 && (
+                <span style={{ fontSize: "0.75rem", background: "rgba(99,102,241,0.2)", color: "#a78bfa", padding: "2px 8px", borderRadius: "20px", fontWeight: 600 }}>{unreadCount} unread</span>
+              )}
+              {notifications.length > 0 && <button onClick={async (e)=>{e.stopPropagation(); try { await markAllAsRead(); } catch {}}} style={{fontSize:11, background:'transparent', border:'1px solid rgba(255,255,255,0.15)', color:'inherit', borderRadius:8, padding:'2px 8px', cursor:'pointer'}}>Mark all read</button>}
+            </div>
           </div>
 
           {/* Notifications List */}
@@ -145,12 +140,15 @@ const NotificationPanel = ({ walletAddress }) => {
                 <div
                   key={notif.id}
                   onClick={() => {
-                    navigate("/chat", {
-                      state: {
-                        autoOpenJobId: notif.jobId,
-                        senderAddress: notif.from
-                      }
-                    });
+                    if (notif.type === 'proposal_received' || notif.type === 'proposal_rejected' || notif.type === 'freelancer_selected') {
+                      navigate('/my-jobs');
+                    } else if (notif.conversationId) {
+                      navigate('/chat');
+                    } else if (notif.jobId) {
+                      navigate('/my-jobs');
+                    } else {
+                      navigate('/dashboard');
+                    }
                     setIsOpen(false);
                   }}
                   style={{
@@ -185,16 +183,15 @@ const NotificationPanel = ({ walletAddress }) => {
                       fontWeight: 700,
                       color: "#a78bfa",
                     }}>
-                      {notif.jobTitle}
+                      {notif.title || notif.jobTitle || "Notification"}
                     </p>
-                    {/* From */}
                     <p style={{
                       margin: "0 0 4px",
                       fontSize: "0.85rem",
                       fontWeight: 600,
                       color: isDark ? "#fff" : "#1a1a2e",
                     }}>
-                      {notif.fromShort}
+                      {notif.type || notif.fromShort || "update"}
                     </p>
                     {/* Message */}
                     <p style={{
@@ -213,10 +210,11 @@ const NotificationPanel = ({ walletAddress }) => {
                       fontSize: "0.72rem",
                       color: isDark ? "rgba(255,255,255,0.35)" : "rgba(0,0,0,0.4)",
                     }}>
-                      {formatTime(notif.timestamp)}
+                      {formatTime(notif.createdAtMs || notif.timestamp)}
                     </p>
                   </div>
 
+                  {!notif.read && <button onClick={async (e) => { e.stopPropagation(); try { await markAsRead(walletAddress, notif.id); } catch {} }} style={{ background:'transparent', border:'none', color:'#a78bfa', cursor:'pointer', fontSize:11 }}>Mark read</button>}
                   {/* Unread dot */}
                   {!notif.read && (
                     <div style={{

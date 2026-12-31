@@ -6,6 +6,7 @@ import crypto from "crypto";
 import { Keypair, Networks, WebAuth } from "@stellar/stellar-sdk";
 import admin from "firebase-admin";
 import { createSorobanOrderVerifier } from "./orderVerifier.js";
+import { readJobOnChain } from "./jobVerifier.js";
 
 export function createApp(config = {}) {
   const NODE_ENV = config.NODE_ENV || process.env.NODE_ENV || "development";
@@ -342,7 +343,542 @@ export function createApp(config = {}) {
     }
   });
 
-  app.use((err, _req, res, _next) => {
+  // -------------------- Trusted Gig Publishing (Phase 6A) --------------------
+  function parseXlmToStroopsServer(value) {
+    const raw = String(value ?? '').trim();
+    if (!/^\d+(\.\d{1,7})?$/.test(raw)) return null;
+    const [w, f=''] = raw.split('.');
+    return (BigInt(w) * 10000000n + BigInt((f + '0000000').slice(0,7)));
+  }
+  function validateGigPayloadServer(body, { ownerWallet }) {
+    const title = clean(body?.title,120);
+    const category = clean(body?.category,60);
+    const description = clean(body?.description,4000);
+    const thumbnailUrl = clean(body?.thumbnailUrl,500);
+    const skills = Array.isArray(body?.skills) ? body.skills.map(x=>clean(x,30)).filter(Boolean).slice(0,15) : [];
+    const packages = Array.isArray(body?.packages) ? body.packages : [];
+    if (!title) throw new Error('Gig title is required.');
+    if (!category) throw new Error('Category is required.');
+    if (!description) throw new Error('Description is required.');
+    if (thumbnailUrl) { try { const u=new URL(thumbnailUrl); if(u.protocol!=='https:') throw new Error(); } catch { throw new Error('Thumbnail must be a valid HTTPS URL.'); } }
+    if (packages.length < 1 || packages.length > 3) throw new Error('Provide 1 to 3 packages.');
+    const seen = new Set();
+    const validPackages = packages.map((pkg, i) => {
+      const name = clean(pkg?.name,40);
+      const pdesc = clean(pkg?.description,500);
+      const key = clean(pkg?.key,20) || ['basic','standard','premium'][i] || `pkg_${i+1}`;
+      const deliveryDays = Number(pkg?.deliveryDays);
+      const revisions = Number(pkg?.revisions);
+      const features = Array.isArray(pkg?.features) ? pkg.features.map(f=>clean(f,80)).filter(Boolean).slice(0,10) : [];
+      const priceStroops = parseXlmToStroopsServer(pkg?.priceXlm ?? pkg?.priceStroops);
+      if (!name) throw new Error(`Package ${i+1}: name is required.`);
+      if (!pdesc) throw new Error(`Package ${i+1}: description is required.`);
+      if (priceStroops === null || priceStroops <= 0n) throw new Error(`Package ${i+1}: invalid price.`);
+      if (!Number.isInteger(deliveryDays) || deliveryDays < 1 || deliveryDays > 365) throw new Error(`Package ${i+1}: delivery days must be 1-365.`);
+      if (!Number.isInteger(revisions) || revisions < 0 || revisions > 100) throw new Error(`Package ${i+1}: revisions must be 0-100.`);
+      if (seen.has(key)) throw new Error('Package keys must be unique.');
+      seen.add(key);
+      return { key, name, description:pdesc, priceXlm:String(pkg?.priceXlm ?? ''), priceStroops: priceStroops.toString(), deliveryDays, revisions, features };
+    });
+    return { title, category, description, thumbnailUrl: thumbnailUrl || '', sellerWallet: ownerWallet, ownerWallet, skills, packages: validPackages };
+  }
+
+  async function requireVerifiedWallet(req, res) {
+    const wallet = req.user?.walletAddress;
+    const network = req.user?.network;
+    if (!wallet || !network) { res.status(401).json({ error: 'Verified wallet identity required' }); return null; }
+    if (network !== NETWORK) { res.status(403).json({ error: 'Network mismatch' }); return null; }
+    return { wallet, network };
+  }
+
+  app.post('/gigs/drafts', requireFirebaseAuth, async (req, res) => {
+    try {
+      if (!dbProvider) return res.status(503).json({ error: 'Gig storage not configured' });
+      const auth = await requireVerifiedWallet(req, res); if (!auth) return;
+      const data = validateGigPayloadServer(req.body || {}, { ownerWallet: auth.wallet });
+      const existingId = clean(req.body?.id, 120);
+      if (existingId) {
+        const ref = dbProvider.collection('gigs').doc(existingId);
+        const result = await dbProvider.runTransaction(async (tx) => {
+          const snap = await tx.get(ref);
+          if (!snap.exists) throw new Error('Gig not found');
+          const existing = snap.data() || {};
+          if (clean(existing.ownerWallet,80) !== auth.wallet) throw new Error('Only the gig owner can modify this gig.');
+          if (existing.status === 'archived') throw new Error('Archived gigs cannot be edited.');
+          const nextVersion = Number(existing.version || 1) + 1;
+          const payload = { ...data, version: nextVersion, status: existing.status || 'draft', ownerWallet: existing.ownerWallet, sellerWallet: existing.ownerWallet, network: existing.network || NETWORK, updatedAt: admin.firestore.FieldValue.serverTimestamp(), publishedAt: existing.publishedAt ?? null, createdAt: existing.createdAt ?? admin.firestore.FieldValue.serverTimestamp() };
+          tx.set(ref, payload, { merge: false });
+          return { id: existingId, ...payload };
+        });
+        return res.json({ ok:true, gig: { ...result, updatedAt: null, createdAt: null } });
+      }
+      const payload = { ...data, version: 1, status: 'draft', network: NETWORK, createdAt: admin.firestore.FieldValue.serverTimestamp(), updatedAt: admin.firestore.FieldValue.serverTimestamp(), publishedAt: null };
+      const ref = await dbProvider.collection('gigs').add(payload);
+      return res.status(201).json({ ok:true, gig: { id: ref.id, ...payload, createdAt: null, updatedAt: null } });
+    } catch (e) { return res.status(400).json({ error: e?.message || 'Gig draft save failed' }); }
+  });
+
+  app.post('/gigs/:id/publish', requireFirebaseAuth, async (req, res) => {
+    try {
+      if (!dbProvider) return res.status(503).json({ error: 'Gig storage not configured' });
+      const auth = await requireVerifiedWallet(req, res); if (!auth) return;
+      const gigId = clean(req.params.id,120);
+      const ref = dbProvider.collection('gigs').doc(gigId);
+      const result = await dbProvider.runTransaction(async (tx) => {
+        const snap = await tx.get(ref);
+        if (!snap.exists) throw new Error('Gig not found');
+        const gig = snap.data() || {};
+        if (clean(gig.ownerWallet,80) !== auth.wallet) throw new Error('Only the gig owner can publish this gig.');
+        if (gig.status === 'archived') throw new Error('Archived gigs cannot be published.');
+        // validate existing stored gig before publishing
+        validateGigPayloadServer(gig, { ownerWallet: auth.wallet });
+        if (gig.status === 'published') return { id: gigId, alreadyPublished: true, status: 'published' };
+        tx.update(ref, { status: 'published', publishedAt: gig.publishedAt || admin.firestore.FieldValue.serverTimestamp(), updatedAt: admin.firestore.FieldValue.serverTimestamp() });
+        return { id: gigId, alreadyPublished: false, status: 'published' };
+      });
+      return res.json({ ok:true, ...result });
+    } catch (e) { return res.status(400).json({ error: e?.message || 'Gig publish failed' }); }
+  });
+
+  app.post('/gigs/:id/unpublish', requireFirebaseAuth, async (req, res) => {
+    try {
+      if (!dbProvider) return res.status(503).json({ error: 'Gig storage not configured' });
+      const auth = await requireVerifiedWallet(req, res); if (!auth) return;
+      const gigId = clean(req.params.id,120);
+      const ref = dbProvider.collection('gigs').doc(gigId);
+      const result = await dbProvider.runTransaction(async (tx) => {
+        const snap = await tx.get(ref);
+        if (!snap.exists) throw new Error('Gig not found');
+        const gig = snap.data() || {};
+        if (clean(gig.ownerWallet,80) !== auth.wallet) throw new Error('Only the gig owner can modify this gig.');
+        if (gig.status === 'draft') return { id: gigId, status: 'draft' };
+        if (gig.status === 'archived') throw new Error('Archived gigs cannot be changed.');
+        tx.update(ref, { status: 'paused', updatedAt: admin.firestore.FieldValue.serverTimestamp() });
+        return { id: gigId, status: 'paused' };
+      });
+      return res.json({ ok:true, ...result });
+    } catch (e) { return res.status(400).json({ error: e?.message || 'Gig unpublish failed' }); }
+  });
+
+  app.post('/gigs/:id/archive', requireFirebaseAuth, async (req, res) => {
+    try {
+      if (!dbProvider) return res.status(503).json({ error: 'Gig storage not configured' });
+      const auth = await requireVerifiedWallet(req, res); if (!auth) return;
+      const gigId = clean(req.params.id,120);
+      const ref = dbProvider.collection('gigs').doc(gigId);
+      const result = await dbProvider.runTransaction(async (tx) => {
+        const snap = await tx.get(ref);
+        if (!snap.exists) throw new Error('Gig not found');
+        const gig = snap.data() || {};
+        if (clean(gig.ownerWallet,80) !== auth.wallet) throw new Error('Only the gig owner can modify this gig.');
+        if (gig.status === 'archived') return { id: gigId, status: 'archived' };
+        tx.update(ref, { status: 'archived', updatedAt: admin.firestore.FieldValue.serverTimestamp() });
+        return { id: gigId, status: 'archived' };
+      });
+      return res.json({ ok:true, ...result });
+    } catch (e) { return res.status(400).json({ error: e?.message || 'Gig archive failed' }); }
+  });
+
+  // -------------------- Trusted Proposal Authorization (Phase 6A) --------------------
+  const proposalIdFor = ({ network, contractId, jobId, freelancerAddress }) => `proposal_${String(network||'UNKNOWN').toLowerCase()}_${String(contractId||'').toLowerCase()}_${String(jobId)}_${String(freelancerAddress)}`;
+  const readJobOnChainFn = config.jobReader || readJobOnChain;
+
+  async function getTrustedJobOrFail(jobId) {
+    const cfg = config || {};
+    const rpcUrl = cfg.SOROBAN_RPC_URL || process.env.SOROBAN_RPC_URL;
+    const passphrase = cfg.NETWORK_PASSPHRASE || process.env.NETWORK_PASSPHRASE;
+    const contractId = cfg.ESCROW_CONTRACT_ID || process.env.ESCROW_CONTRACT_ID;
+    if (!rpcUrl || !passphrase || !contractId) throw new Error('Trusted on-chain job verification is not configured.');
+    const job = await readJobOnChainFn({ rpcUrl, networkPassphrase: passphrase, contractId, jobId });
+    if (!job) throw new Error('Job not found on-chain.');
+    return { job, contractId };
+  }
+
+  app.post('/proposals', requireFirebaseAuth, async (req, res) => {
+    try {
+      if (!dbProvider) return res.status(503).json({ error: 'Proposal storage not configured' });
+      const auth = await requireVerifiedWallet(req, res); if (!auth) return;
+      const b = req.body || {};
+      const jobId = String(b.jobId ?? '');
+      if (!/^\d+$/.test(jobId)) return res.status(400).json({ error: 'Invalid jobId' });
+      const coverLetter = clean(b.coverLetter, 5000).trim();
+      const bidStroops = parseXlmToStroopsServer(b.bidAmount ?? b.bidAmountXlm);
+      const deliveryDays = Number(b.deliveryDays);
+      if (coverLetter.length < 30) return res.status(400).json({ error: 'Cover letter must be at least 30 characters.' });
+      if (bidStroops === null || bidStroops <= 0n) return res.status(400).json({ error: 'Proposal bid amount must be greater than zero.' });
+      if (!Number.isInteger(deliveryDays) || deliveryDays <= 0 || deliveryDays > 365) return res.status(400).json({ error: 'Delivery duration is required.' });
+
+      const { job, contractId } = await getTrustedJobOrFail(jobId);
+      if (String(job.client).toLowerCase() === auth.wallet.toLowerCase()) return res.status(400).json({ error: 'You cannot apply to your own job.' });
+      if (job.status !== 'Open') return res.status(400).json({ error: 'Job is not open for proposals.' });
+      // open job must not have assigned freelancer
+      const freelancer = String(job.freelancer || '');
+      if (freelancer && freelancer !== 'GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF') return res.status(400).json({ error: 'Job already has an assigned freelancer.' });
+
+      const network = auth.network;
+      const proposalId = proposalIdFor({ network, contractId, jobId, freelancerAddress: auth.wallet });
+      const ref = dbProvider.collection('proposals').doc(proposalId);
+      const result = await dbProvider.runTransaction(async (tx) => {
+        const existing = await tx.get(ref);
+        if (existing.exists) return { created: false, proposalId, proposal: existing.data() };
+        const proposal = {
+          jobId: String(job.id ?? jobId),
+          jobTitle: clean(job.title, 200),
+          clientAddress: String(job.client),
+          freelancerAddress: auth.wallet,
+          coverLetter,
+          bidAmount: Number(String(bidStroops)) / 10000000,
+          bidAmountStroops: bidStroops.toString(),
+          originalBudget: Number(String(job.total_amount || '0')) / 10000000,
+          deliveryDays,
+          token: String(job.token || 'XLM'),
+          status: 'pending',
+          network,
+          contractId,
+          createdAt: admin.firestore.FieldValue.serverTimestamp(),
+          updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+          source: 'trusted_backend',
+        };
+        tx.set(ref, proposal);
+        return { created: true, proposalId, proposal };
+      });
+      if (result.created) {
+        try { await createTrustedNotification({ recipientWallet: result.proposal.clientAddress, type: 'proposal_received', title: 'New proposal received', message: `A freelancer applied to your job #${result.proposal.jobId}.`, jobId: result.proposal.jobId, eventId: `proposal_received_${result.proposalId}` }); } catch {}
+      }
+      return res.status(result.created ? 201 : 200).json({ ok:true, ...result });
+    } catch (e) {
+      const msg = e?.message || 'Proposal creation failed';
+      const code = msg.includes('not configured') ? 503 : 400;
+      return res.status(code).json({ error: msg });
+    }
+  });
+
+  app.post('/proposals/:id/reject', requireFirebaseAuth, async (req, res) => {
+    try {
+      if (!dbProvider) return res.status(503).json({ error: 'Proposal storage not configured' });
+      const auth = await requireVerifiedWallet(req, res); if (!auth) return;
+      const proposalId = clean(req.params.id, 200);
+      const ref = dbProvider.collection('proposals').doc(proposalId);
+      const out = await dbProvider.runTransaction(async (tx) => {
+        const snap = await tx.get(ref);
+        if (!snap.exists) throw new Error('Proposal not found');
+        const p = snap.data() || {};
+        if (clean(p.clientAddress,80) !== auth.wallet) throw new Error('Only the job owner can manage proposals.');
+        if (p.status !== 'pending') throw new Error('Only pending proposals can be rejected.');
+        // verify ownership against trusted job record
+        const { job } = await getTrustedJobOrFail(String(p.jobId));
+        if (String(job.client) !== auth.wallet) throw new Error('Job ownership verification failed.');
+        tx.update(ref, { status: 'rejected', rejectedAt: admin.firestore.FieldValue.serverTimestamp(), updatedAt: admin.firestore.FieldValue.serverTimestamp() });
+        return { ok:true, id: proposalId, status: 'rejected', freelancerAddress: String(p.freelancerAddress||''), jobId: String(p.jobId||'') };
+      });
+      try { await createTrustedNotification({ recipientWallet: out.freelancerAddress, type: 'proposal_rejected', title: 'Proposal rejected', message: `Your proposal for job #${out.jobId} was rejected.`, jobId: out.jobId, eventId: `proposal_rejected_${out.id}` }); } catch {}
+      return res.json(out);
+    } catch (e) { return res.status(400).json({ error: e?.message || 'Proposal rejection failed' }); }
+  });
+
+  app.post('/proposals/:id/select', requireFirebaseAuth, async (req, res) => {
+    try {
+      if (!dbProvider) return res.status(503).json({ error: 'Proposal storage not configured' });
+      const auth = await requireVerifiedWallet(req, res); if (!auth) return;
+      const proposalId = clean(req.params.id, 200);
+      const ref = dbProvider.collection('proposals').doc(proposalId);
+      const out = await dbProvider.runTransaction(async (tx) => {
+        const snap = await tx.get(ref);
+        if (!snap.exists) throw new Error('Proposal not found');
+        const p = snap.data() || {};
+        if (clean(p.clientAddress,80) !== auth.wallet) throw new Error('Only the job owner can manage proposals.');
+        if (p.status !== 'pending' && p.status !== 'selected') throw new Error('Proposal is not selectable.');
+        const { job } = await getTrustedJobOrFail(String(p.jobId));
+        if (String(job.client) !== auth.wallet) throw new Error('Job ownership verification failed.');
+        // Must match confirmed on-chain assignment. Never mark selected from mere tx submission.
+        const assigned = String(job.freelancer || '');
+        const isAssigned = assigned && assigned !== 'GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF';
+        if (!isAssigned || assigned !== String(p.freelancerAddress)) {
+          throw new Error('On-chain freelancer assignment not confirmed for this proposal.');
+        }
+        if (p.status === 'selected') return { ok:true, id: proposalId, status: 'selected', already:true, freelancerAddress: String(p.freelancerAddress||''), jobId: String(p.jobId||'') };
+        tx.update(ref, { status: 'selected', selectedAt: admin.firestore.FieldValue.serverTimestamp(), updatedAt: admin.firestore.FieldValue.serverTimestamp(), onChainAssigned: true });
+        return { ok:true, id: proposalId, status: 'selected', freelancerAddress: String(p.freelancerAddress||''), jobId: String(p.jobId||'') };
+      });
+      try { await createTrustedNotification({ recipientWallet: out.freelancerAddress, type: 'freelancer_selected', title: 'You were selected', message: `You were selected for job #${out.jobId}.`, jobId: out.jobId, eventId: `freelancer_selected_${out.id}` }); } catch {}
+      return res.json(out);
+    } catch (e) { return res.status(400).json({ error: e?.message || 'Proposal selection failed' }); }
+  });
+
+    // -------------------- Trusted Notifications (Phase 6B.2) --------------------
+  async function createTrustedNotification({ recipientWallet, type, title, message, jobId = null, conversationId = null, eventId = null, metadata = {} }) {
+    if (!dbProvider) throw new Error('Notification storage not configured');
+    if (!recipientWallet || !type || !title || !message) throw new Error('Invalid notification payload');
+    const recipient = clean(recipientWallet, 80);
+    const safeType = clean(type, 60);
+    const deterministic = eventId ? clean(eventId, 200) : makeId('evt');
+    const notifId = `n_${safeType}_${deterministic}`.replace(/[^a-zA-Z0-9_\-]/g,'_').slice(0,200);
+    const ref = dbProvider.collection('notifications').doc(recipient).collection('items').doc(notifId);
+    const payload = {
+      recipientWallet: recipient,
+      type: safeType,
+      title: clean(title, 120),
+      message: clean(message, 1000),
+      jobId: jobId ? String(jobId) : null,
+      conversationId: conversationId ? clean(conversationId, 200) : null,
+      eventId: deterministic,
+      metadata: metadata && typeof metadata === 'object' ? metadata : {},
+      read: false,
+      createdAtMs: nowMs(),
+      createdAt: admin.firestore.FieldValue.serverTimestamp(),
+      source: 'trusted_backend',
+    };
+    await dbProvider.runTransaction(async (tx) => {
+      const existing = await tx.get(ref);
+      if (existing.exists) return; // dedupe
+      tx.set(ref, payload);
+    });
+    return { ok:true, id: notifId };
+  }
+
+  app.get('/notifications', requireFirebaseAuth, async (req, res) => {
+    try {
+      if (!dbProvider) return res.status(503).json({ error: 'Notification storage not configured' });
+      const auth = await requireVerifiedWallet(req, res); if (!auth) return;
+      const snap = await dbProvider.collection('notifications').doc(auth.wallet).collection('items').orderBy('createdAtMs','desc').limit(50).get();
+      const items = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      return res.json({ ok:true, items });
+    } catch (e) { return res.status(400).json({ error: e?.message || 'Failed to load notifications' }); }
+  });
+
+  app.post('/notifications/:id/read', requireFirebaseAuth, async (req, res) => {
+    try {
+      if (!dbProvider) return res.status(503).json({ error: 'Notification storage not configured' });
+      const auth = await requireVerifiedWallet(req, res); if (!auth) return;
+      const id = clean(req.params.id, 200);
+      const ref = dbProvider.collection('notifications').doc(auth.wallet).collection('items').doc(id);
+      const snap = await ref.get();
+      if (!snap.exists) return res.status(404).json({ error: 'Notification not found' });
+      await ref.set({ read: true, readAtMs: nowMs() }, { merge: true });
+      return res.json({ ok:true });
+    } catch (e) { return res.status(400).json({ error: e?.message || 'Failed to mark read' }); }
+  });
+
+  app.post('/notifications/read-all', requireFirebaseAuth, async (req, res) => {
+    try {
+      if (!dbProvider) return res.status(503).json({ error: 'Notification storage not configured' });
+      const auth = await requireVerifiedWallet(req, res); if (!auth) return;
+      const snap = await dbProvider.collection('notifications').doc(auth.wallet).collection('items').where('read','==',false).limit(100).get();
+      if (!snap.empty) {
+        const batch = dbProvider.batch();
+        snap.docs.forEach(d => batch.set(d.ref, { read: true, readAtMs: nowMs() }, { merge: true }));
+        await batch.commit();
+      }
+      return res.json({ ok:true, updated: snap.size });
+    } catch (e) { return res.status(400).json({ error: e?.message || 'Failed to mark all read' }); }
+  });
+
+  // -------------------- Trusted Reviews (Phase 6C) --------------------
+  function reviewIdFor({ network, contractId, jobId, reviewerWallet }) {
+    return `review_${String(network||'UNKNOWN').toLowerCase()}_${String(contractId||'').toLowerCase()}_${String(jobId)}_${String(reviewerWallet)}`;
+  }
+
+  app.post('/reviews', requireFirebaseAuth, async (req, res) => {
+    try {
+      if (!dbProvider) return res.status(503).json({ error: 'Review storage not configured' });
+      const auth = await requireVerifiedWallet(req, res); if (!auth) return;
+      const b = req.body || {};
+      const jobId = String(b.jobId ?? '');
+      if (!/^\d+$/.test(jobId)) return res.status(400).json({ error: 'Invalid jobId' });
+      const rating = Number(b.rating);
+      if (!Number.isInteger(rating) || rating < 1 || rating > 5) return res.status(400).json({ error: 'Rating must be an integer between 1 and 5.' });
+      const reviewText = clean(b.review, 1000).trim();
+      if (reviewText.length < 10) return res.status(400).json({ error: 'Review must be at least 10 characters.' });
+      if (reviewText.length > 500) return res.status(400).json({ error: 'Review must be 500 characters or less.' });
+
+      const { job, contractId } = await getTrustedJobOrFail(jobId);
+      // Eligibility: only unambiguous normal completion. Contract can mark dispute/timeout settlements as Completed too.
+      // Fail closed when completion evidence is ambiguous.
+      const milestones = Array.isArray(job.milestones) ? job.milestones : [];
+      const allReleased = milestones.length > 0 && milestones.every(m => m && m.released === true);
+      const noDisputeEvidence = String(job.previous_status || '') !== 'Disputed'
+        && Number(job.dispute_raised_at || 0) === 0
+        && Number(job.disputed_milestone || 0) === 0;
+      const amountsConsistent = String(job.released_amount || '') === String(job.total_amount || '')
+        && String(job.refunded_amount || '0') === '0';
+      const isNormalCompleted = job.status === 'Completed' && noDisputeEvidence && allReleased && amountsConsistent;
+      if (!isNormalCompleted) {
+        const ambiguous = job.status === 'Completed' && !noDisputeEvidence;
+        return res.status(400).json({ error: ambiguous
+          ? 'Review not allowed: completed status is ambiguous (possible dispute/timeout settlement). Only unambiguous normal completion is eligible.'
+          : 'Reviews are allowed only after verified, unambiguous on-chain job completion.' });
+      }
+      const client = String(job.client || '');
+      const freelancer = String(job.freelancer || '');
+      const reviewer = auth.wallet;
+      if (reviewer !== client && reviewer !== freelancer) return res.status(403).json({ error: 'Only job participants can submit reviews.' });
+      if (reviewer === client && reviewer === freelancer) return res.status(400).json({ error: 'Self-review is not allowed.' });
+      const targetWallet = reviewer === client ? freelancer : client;
+      if (!targetWallet || targetWallet === reviewer) return res.status(400).json({ error: 'Invalid review target.' });
+
+      const reviewerRole = reviewer === client ? 'client' : 'freelancer';
+      const network = auth.network;
+      const id = reviewIdFor({ network, contractId, jobId, reviewerWallet: reviewer });
+      const reviewRef = dbProvider.collection('reviews').doc(id);
+      const statsRef = dbProvider.collection('review_stats').doc(targetWallet);
+
+      const result = await dbProvider.runTransaction(async (tx) => {
+        const existing = await tx.get(reviewRef);
+        if (existing.exists) throw new Error('You have already submitted a review for this job.');
+        const statsSnap = await tx.get(statsRef);
+        const stats = statsSnap.exists ? (statsSnap.data() || {}) : { wallet: targetWallet, totalReviews: 0, ratingSum: 0, avgRating: 0, distribution: {1:0,2:0,3:0,4:0,5:0}, clientReviewCount: 0, freelancerReviewCount: 0 };
+        const dist = { ...(stats.distribution || {1:0,2:0,3:0,4:0,5:0}) };
+        dist[rating] = Number(dist[rating] || 0) + 1;
+        const totalReviews = Number(stats.totalReviews || 0) + 1;
+        const ratingSum = Number(stats.ratingSum || 0) + rating;
+        const avgRating = Math.round((ratingSum / totalReviews) * 100) / 100;
+        const nextStats = {
+          wallet: targetWallet,
+          totalReviews,
+          ratingSum,
+          avgRating,
+          distribution: dist,
+          clientReviewCount: Number(stats.clientReviewCount || 0) + (reviewerRole === 'client' ? 1 : 0),
+          freelancerReviewCount: Number(stats.freelancerReviewCount || 0) + (reviewerRole === 'freelancer' ? 1 : 0),
+          updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+          updatedAtMs: nowMs(),
+        };
+        const reviewDoc = {
+          jobId: String(job.id ?? jobId),
+          jobTitle: clean(job.title, 200),
+          reviewerWallet: reviewer,
+          targetWallet,
+          reviewerRole,
+          rating,
+          review: reviewText,
+          network,
+          contractId,
+          status: 'verified',
+          verified: true,
+          createdAt: admin.firestore.FieldValue.serverTimestamp(),
+          createdAtMs: nowMs(),
+          source: 'trusted_backend',
+        };
+        tx.set(reviewRef, reviewDoc);
+        tx.set(statsRef, nextStats, { merge: true });
+        return { id, review: reviewDoc, stats: nextStats };
+      });
+
+      return res.status(201).json({ ok:true, reviewId: result.id });
+    } catch (e) {
+      const msg = e?.message || 'Review submission failed';
+      const code = msg.includes('already submitted') ? 409 : (msg.includes('not configured') ? 503 : 400);
+      return res.status(code).json({ error: msg });
+    }
+  });
+
+  app.get('/reviews/stats', async (req, res) => {
+    try {
+      if (!dbProvider) return res.status(503).json({ error: 'Review storage not configured' });
+      const wallet = clean(req.query?.wallet, 80);
+      if (!wallet) return res.status(400).json({ error: 'wallet required' });
+      const snap = await dbProvider.collection('review_stats').doc(wallet).get();
+      if (!snap.exists) return res.json({ ok:true, stats: { wallet, totalReviews: 0, avgRating: 0, distribution: {1:0,2:0,3:0,4:0,5:0}, clientReviewCount: 0, freelancerReviewCount: 0 } });
+      const d = snap.data() || {};
+      return res.json({ ok:true, stats: { wallet, totalReviews: Number(d.totalReviews||0), avgRating: Number(d.avgRating||0), distribution: d.distribution || {1:0,2:0,3:0,4:0,5:0}, clientReviewCount: Number(d.clientReviewCount||0), freelancerReviewCount: Number(d.freelancerReviewCount||0) } });
+    } catch (e) {
+      return res.status(400).json({ error: e?.message || 'Failed to load review stats' });
+    }
+  });
+
+  // -------------------- Trusted Conversations (Phase 6B) --------------------
+  function dbRTDB() {
+    try { return admin.database(); } catch { return null; }
+  }
+  function convIdFor(a,b){ return [String(a),String(b)].sort().join('__'); }
+
+  app.post('/conversations', requireFirebaseAuth, async (req, res) => {
+    try {
+      const auth = await requireVerifiedWallet(req, res); if (!auth) return;
+      const b = req.body || {};
+      const otherWallet = clean(b.otherWallet, 80);
+      const type = clean(b.type, 30).toLowerCase();
+      const jobId = b.jobId !== undefined && b.jobId !== null ? String(b.jobId) : '';
+      const proposalId = clean(b.proposalId, 200);
+      const gigId = clean(b.gigId, 120);
+      if (!otherWallet) return res.status(400).json({ error: 'otherWallet required' });
+      if (otherWallet === auth.wallet) return res.status(400).json({ error: 'Cannot create conversation with self' });
+
+      let participants = null;
+      let context = { type };
+      if (type === 'job') {
+        if (!/^\d+$/.test(jobId)) return res.status(400).json({ error: 'jobId required' });
+        const { job } = await getTrustedJobOrFail(jobId);
+        const client = String(job.client);
+        const freelancer = String(job.freelancer || '');
+        const allowed = (auth.wallet === client && otherWallet === freelancer) || (auth.wallet === freelancer && otherWallet === client);
+        if (!allowed) return res.status(403).json({ error: 'Job relationship not verified for participants' });
+        participants = [client, freelancer];
+        context.jobId = String(job.id ?? jobId);
+      } else if (type === 'proposal') {
+        if (!proposalId) return res.status(400).json({ error: 'proposalId required' });
+        if (!dbProvider) return res.status(503).json({ error: 'Storage not configured' });
+        const snap = await dbProvider.collection('proposals').doc(proposalId).get();
+        if (!snap.exists) return res.status(404).json({ error: 'Proposal not found' });
+        const p = snap.data() || {};
+        const client = clean(p.clientAddress,80);
+        const freelancer = clean(p.freelancerAddress,80);
+        const allowed = (auth.wallet === client && otherWallet === freelancer) || (auth.wallet === freelancer && otherWallet === client);
+        if (!allowed) return res.status(403).json({ error: 'Proposal relationship not verified for participants' });
+        participants = [client, freelancer];
+        context.proposalId = proposalId; context.jobId = String(p.jobId || '');
+      } else if (type === 'gig') {
+        if (!gigId) return res.status(400).json({ error: 'gigId required' });
+        if (!dbProvider) return res.status(503).json({ error: 'Storage not configured' });
+        const snap = await dbProvider.collection('gigs').doc(gigId).get();
+        if (!snap.exists) return res.status(404).json({ error: 'Gig not found' });
+        const g = snap.data() || {};
+        const owner = clean(g.ownerWallet || g.sellerWallet, 80);
+        if (!owner) return res.status(400).json({ error: 'Gig owner missing' });
+        const allowed = (auth.wallet === owner && otherWallet !== owner) || (otherWallet === owner && auth.wallet !== owner);
+        if (!allowed) return res.status(403).json({ error: 'Gig relationship not verified for participants' });
+        // require gig to be published for non-owner inquiries? allow draft only for owner self? no.
+        if (g.status !== 'published' && auth.wallet !== owner) return res.status(403).json({ error: 'Gig is not available' });
+        participants = [owner, auth.wallet === owner ? otherWallet : auth.wallet];
+        context.gigId = gigId;
+      } else {
+        return res.status(400).json({ error: 'Unsupported conversation type' });
+      }
+
+      if (!participants || participants.length !== 2 || participants.some(p => !p)) return res.status(400).json({ error: 'Invalid participants' });
+      if (!participants.includes(auth.wallet) || !participants.includes(otherWallet)) return res.status(403).json({ error: 'Authenticated wallet not in conversation' });
+
+      const conversationId = convIdFor(participants[0], participants[1]);
+      const rtdb = dbRTDB();
+      if (!rtdb) return res.status(503).json({ error: 'Realtime database not configured' });
+
+      const convRef = rtdb.ref(`conversations/${conversationId}`);
+      const existing = await convRef.child('meta').get();
+      if (existing.exists()) {
+        const meta = existing.val() || {};
+        const members = meta.participants || [];
+        const ok = members.includes(participants[0]) && members.includes(participants[1]);
+        if (!ok) return res.status(409).json({ error: 'Conversation membership conflict' });
+        return res.json({ ok:true, created:false, conversationId, participants });
+      }
+
+      const now = Date.now();
+      const updates = {};
+      updates[`conversations/${conversationId}/members/${participants[0]}`] = true;
+      updates[`conversations/${conversationId}/members/${participants[1]}`] = true;
+      updates[`conversations/${conversationId}/meta`] = { conversationId, participants, type, context, createdAt: now, createdBy: auth.wallet };
+      updates[`userConversations/${participants[0]}/${conversationId}`] = { conversationId, otherWallet: participants[1], type, context, updatedAt: now };
+      updates[`userConversations/${participants[1]}/${conversationId}`] = { conversationId, otherWallet: participants[0], type, context, updatedAt: now };
+      await rtdb.ref().update(updates);
+      return res.status(201).json({ ok:true, created:true, conversationId, participants });
+    } catch (e) {
+      const msg = e?.message || 'Conversation creation failed';
+      const code = msg.includes('not configured') ? 503 : 400;
+      return res.status(code).json({ error: msg });
+    }
+  });
+
+    app.use((err, _req, res, _next) => {
     if (String(err?.message || "").includes("CORS")) return res.status(403).json({ error: "Origin not allowed" });
     return res.status(500).json({ error: "Server error" });
   });

@@ -1,8 +1,7 @@
 import React, { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { X, Star } from "lucide-react";
-import { collection, addDoc, query, where, getDocs, serverTimestamp } from "firebase/firestore";
-import { db } from "../firebase";
+import { auth } from "../firebase";
 import { useWallet } from "../WalletContext";
 import "./RatingModal.css";
 
@@ -10,16 +9,16 @@ const STAR_LABELS = ["", "Poor", "Fair", "Good", "Very Good", "Excellent"];
 const MAX_REVIEW_LENGTH = 500;
 
 /**
- * RatingModal — Submit a star rating + written review for a completed job.
+ * RatingModal â€” Submit a star rating + written review for a completed job.
  *
  * Props:
  *  - isOpen       : boolean
  *  - onClose      : fn()
- *  - jobId        : string/number — the completed job ID
- *  - jobTitle     : string — title of the job
- *  - targetWallet : string — wallet address of person being reviewed
- *  - role         : "client" | "freelancer" — the role of the person submitting the review
- *  - onSuccess    : fn() — called after successful submission
+ *  - jobId        : string/number â€” the completed job ID
+ *  - jobTitle     : string â€” title of the job
+ *  - targetWallet : string â€” wallet address of person being reviewed
+ *  - role         : "client" | "freelancer" â€” the role of the person submitting the review
+ *  - onSuccess    : fn() â€” called after successful submission
  */
 export default function RatingModal({
   isOpen,
@@ -30,7 +29,7 @@ export default function RatingModal({
   role = "client",
   onSuccess,
 }) {
-  const { walletAddress } = useWallet();
+  useWallet();
   const [rating, setRating] = useState(0);
   const [hoveredStar, setHoveredStar] = useState(0);
   const [review, setReview] = useState("");
@@ -66,44 +65,30 @@ export default function RatingModal({
     setSubmitting(true);
 
     try {
-      // Check if this user has already reviewed this job
-      const reviewsRef = collection(db, "reviews");
-      const q = query(
-        reviewsRef,
-        where("jobId", "==", String(jobId)),
-        where("reviewerWallet", "==", walletAddress)
-      );
-      const existing = await getDocs(q);
-
-      if (!existing.empty) {
-        setError("You have already submitted a review for this job. Reviews are blockchain-verified and cannot be changed.");
+      const user = auth?.currentUser;
+      if (!user) throw new Error("Authenticated session required. Please reconnect your wallet.");
+      const token = await user.getIdToken();
+      const server = (process.env.REACT_APP_AUTH_SERVER_URL || "").trim();
+      const res = await fetch(`${server}/reviews`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ jobId: String(jobId), rating, review: review.trim() }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(data?.error || "Failed to submit review. Please try again.");
         setSubmitting(false);
         return;
       }
-
-      // Submit the review to Firestore
-      await addDoc(collection(db, "reviews"), {
-        jobId: String(jobId),
-        jobTitle: jobTitle || "",
-        reviewerWallet: walletAddress,
-        targetWallet: targetWallet,
-        reviewerRole: role, // "client" or "freelancer"
-        rating: rating,
-        review: review.trim(),
-        createdAt: serverTimestamp(),
-        // Blockchain verification marker — once submitted, cannot be changed
-        verified: true,
-        txHash: `FC-${Date.now()}-${walletAddress.slice(-6)}`,
-      });
 
       setSubmitted(true);
       setTimeout(() => {
         handleClose();
         onSuccess?.();
-      }, 2000);
+      }, 1500);
     } catch (err) {
       console.error("Review submission error:", err);
-      setError("Failed to submit review. Please try again.");
+      setError(err?.message || "Failed to submit review. Please try again.");
       setSubmitting(false);
     }
   };
@@ -122,17 +107,17 @@ export default function RatingModal({
           transition={{ duration: 0.3 }}
         >
           {submitted ? (
-            /* ── Success State ──────────────────────────── */
+            /* â”€â”€ Success State â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
             <div className="rating-success-container">
-              <div className="rating-success-icon">✅</div>
+              <div className="rating-success-icon">âœ…</div>
               <h3 className="rating-success-title">Review Submitted!</h3>
               <p className="rating-success-subtitle">
-                Your review has been permanently recorded and verified on-chain.
+                Your review has been recorded and verified against trusted job completion records.
               </p>
             </div>
           ) : (
             <>
-              {/* ── Header ──────────────────────────────── */}
+              {/* â”€â”€ Header â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
               <div className="rating-modal-header">
                 <div>
                   <h2 className="rating-modal-title">Leave a Review</h2>
@@ -145,9 +130,9 @@ export default function RatingModal({
                 </button>
               </div>
 
-              {/* ── Job Info ────────────────────────────── */}
+              {/* â”€â”€ Job Info â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
               <div className="rating-modal-job-info">
-                <div className="rating-modal-job-icon">💼</div>
+                <div className="rating-modal-job-icon">ðŸ’¼</div>
                 <div>
                   <div className="rating-modal-job-title">
                     {jobTitle || `Job #${jobId}`}
@@ -158,7 +143,7 @@ export default function RatingModal({
                 </div>
               </div>
 
-              {/* ── Stars ───────────────────────────────── */}
+              {/* â”€â”€ Stars â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
               <div className="rating-stars-section">
                 <div className="rating-stars-label">Your Rating</div>
                 <div className="rating-stars-container">
@@ -184,7 +169,7 @@ export default function RatingModal({
                 </div>
               </div>
 
-              {/* ── Written Review ──────────────────────── */}
+              {/* â”€â”€ Written Review â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
               <div className="rating-textarea-group">
                 <label className="rating-textarea-label">Written Review</label>
                 <textarea
@@ -203,15 +188,15 @@ export default function RatingModal({
                 </div>
               </div>
 
-              {/* ── Blockchain Notice ───────────────────── */}
+              {/* â”€â”€ Blockchain Notice â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
               <div className="rating-blockchain-notice">
-                <span className="rating-blockchain-notice-icon">🔗</span>
+                <span className="rating-blockchain-notice-icon">ðŸ”—</span>
                 <span>
-                  Reviews are blockchain-verified and <strong>cannot be modified or deleted</strong> once submitted. Please ensure your review is accurate and fair.
+                  Reviews are verified against trusted job completion records and <strong>cannot be modified or deleted</strong> once submitted.
                 </span>
               </div>
 
-              {/* ── Error Message ───────────────────────── */}
+              {/* â”€â”€ Error Message â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
               {error && (
                 <div style={{
                   padding: "10px 14px",
@@ -226,7 +211,7 @@ export default function RatingModal({
                 </div>
               )}
 
-              {/* ── Actions ─────────────────────────────── */}
+              {/* â”€â”€ Actions â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
               <div className="rating-modal-actions">
                 <button className="rating-btn-cancel" onClick={handleClose}>
                   Cancel
@@ -242,7 +227,7 @@ export default function RatingModal({
                       Submitting...
                     </span>
                   ) : (
-                    `Submit Review (${rating > 0 ? "★".repeat(rating) : "—"})`
+                    `Submit Review (${rating > 0 ? "â˜…".repeat(rating) : "â€”"})`
                   )}
                 </button>
               </div>

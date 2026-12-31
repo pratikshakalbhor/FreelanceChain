@@ -72,7 +72,7 @@ export default function IndexerStatus({ walletAddress }) {
           padding: "6px 16px",
           background: indexing ? "rgba(99,102,241,0.2)" : "linear-gradient(135deg,#6366f1,#4f46e5)",
           border: "none", borderRadius: "8px",
-          color: "white", cursor: indexing ? "not-allowed" : "pointer",
+          color: "#071F29", cursor: indexing ? "not-allowed" : "pointer",
           fontSize: "0.8rem", fontWeight: 600,
         }}>
           {indexing ? "Indexing..." : "Run Index Now"}

@@ -1,19 +1,32 @@
 import { signInWithCustomToken, signOut as fbSignOut } from "firebase/auth";
 import { auth } from "../firebase";
 
-const AUTH_SERVER = (process.env.REACT_APP_AUTH_SERVER_URL || "").trim();
+function getAuthServer() {
+  return (process.env.REACT_APP_AUTH_SERVER_URL || "").trim();
+}
 
 function ensureServer() {
-  if (!AUTH_SERVER) throw new Error("Authentication server is not configured (REACT_APP_AUTH_SERVER_URL). Secure wallet auth is required.");
+  const server = getAuthServer();
+  if (!server) throw new Error("Authentication server is not configured (REACT_APP_AUTH_SERVER_URL). Secure wallet auth is required.");
+  return server;
 }
 
 async function postJson(path, body, token) {
-  ensureServer();
-  const res = await fetch(`${AUTH_SERVER}${path}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-    body: JSON.stringify(body || {}),
-  });
+  const server = ensureServer();
+  let res;
+  try {
+    res = await fetch(`${server}${path}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      body: JSON.stringify(body || {}),
+    });
+  } catch (e) {
+    const msg = String(e?.message || e || "");
+    if (/failed to fetch|networkerror|load failed/i.test(msg)) {
+      throw new Error(`Cannot reach the authentication server. Make sure the local auth server is running (${server}).`);
+    }
+    throw e;
+  }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data?.error || `Auth request failed (${res.status})`);
   return data;
@@ -38,4 +51,4 @@ export async function logoutWalletAuth() {
   await fbSignOut(auth);
 }
 
-export function getAuthServerUrl() { return AUTH_SERVER; }
+export function getAuthServerUrl() { return getAuthServer(); }

@@ -1,4 +1,4 @@
-import React, { createContext, useState, useContext, useEffect } from 'react';
+import React, { createContext, useState, useContext, useEffect, useRef } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
 import { auth } from './firebase';
 import { connectFreighter, connectAlbedo, connectXBull, WALLET_TYPES } from './walletService';
@@ -17,7 +17,9 @@ export const WalletProvider = ({ children }) => {
   const [authReady, setAuthReady] = useState(false);
   const [authError, setAuthError] = useState('');
   const [authStatus, setAuthStatus] = useState('initializing');
-  const [lastWalletType, setLastWalletType] = useState(() => { try { return sessionStorage.getItem('lastWalletType') || ''; } catch { return ''; } }); // initializing|disconnected|connecting|signing|authenticating|authenticated|failed
+  const [lastWalletType, setLastWalletType] = useState(() => { try { return sessionStorage.getItem('lastWalletType') || ''; } catch { return ''; } });
+  const authAttemptRef = useRef(0);
+  const authInFlightRef = useRef(false); // initializing|disconnected|connecting|signing|authenticating|authenticated|failed
 
   useEffect(() => {
     let unsub = () => {};
@@ -26,11 +28,15 @@ export const WalletProvider = ({ children }) => {
         if (!user) {
           setFirebaseUser(null);
           setAuthReady(true);
-          setAuthStatus((prev) => (prev === 'connecting' || prev === 'awaiting_signature' || prev === 'verifying') ? prev : 'disconnected');
-          // Don't wipe wallet state mid-flow; handleConnect manages it.
-          setWalletAddress((prevAddr) => {
-            // keep empty when truly disconnected; mid-flow states preserve existing value
-            return prevAddr;
+          setAuthStatus((prev) => {
+            const midFlow = prev === 'connecting' || prev === 'awaiting_signature' || prev === 'verifying';
+            if (!midFlow) {
+              // No authenticated session and no in-flight login: clear stale local wallet state.
+              setWalletAddress('');
+              setWalletType('');
+              setConnectedWallets([]);
+            }
+            return midFlow ? prev : 'disconnected';
           });
           return;
         }
@@ -43,9 +49,15 @@ export const WalletProvider = ({ children }) => {
           setFirebaseUser(enriched);
           if (verifiedWallet) {
             setWalletAddress((prev) => prev || verifiedWallet);
+            let restoredType = '';
+            try { restoredType = sessionStorage.getItem('lastWalletType') || ''; } catch {}
+            if (restoredType) {
+              setWalletType((prev) => prev || restoredType);
+              setLastWalletType((prev) => prev || restoredType);
+            }
             setConnectedWallets((prev) => {
-              if (prev.some((w) => w.address === verifiedWallet)) return prev;
-              return [...prev, { address: verifiedWallet, type: prev[0]?.type || '', name: 'Wallet' }];
+              if (prev.some((w) => w.address === verifiedWallet)) return prev.map((w) => w.address === verifiedWallet ? { ...w, type: w.type || restoredType } : w);
+              return [...prev, { address: verifiedWallet, type: restoredType, name: restoredType ? (restoredType.charAt(0) + restoredType.slice(1).toLowerCase()) : 'Wallet' }];
             });
           }
           setAuthStatus('authenticated');
@@ -94,8 +106,9 @@ export const WalletProvider = ({ children }) => {
       const res = await sign(challenge.challengeXdr, { networkPassphrase: process.env.REACT_APP_STELLAR_NETWORK_PASSPHRASE || 'Test SDF Network ; September 2015', address });
       signedXdr = res?.signedTxXdr || res?.signedTransaction || res;
     } else if (type === WALLET_TYPES.XBULL) {
-      if (!window.xBullSDK) throw new Error('xBull SDK not available for challenge signing');
-      const res = await window.xBullSDK.signXDR(challenge.challengeXdr, { publicKey: address, network: process.env.REACT_APP_STELLAR_NETWORK_PASSPHRASE || 'Test SDF Network ; September 2015' });
+      const xbull = window.xBullSDK || window.xBull || window.xbull;
+      if (!xbull || typeof xbull.signXDR !== 'function') throw new Error('xBull SDK not available for challenge signing');
+      const res = await xbull.signXDR(challenge.challengeXdr, { publicKey: address, network: process.env.REACT_APP_STELLAR_NETWORK_PASSPHRASE || 'Test SDF Network ; September 2015' });
       signedXdr = typeof res === 'string' ? res : res?.signedXdr || res?.xdr;
     } else if (type === WALLET_TYPES.ALBEDO) {
       // Albedo tx signing exists, but SEP-10 challenge signing support varies; fail explicitly.
@@ -109,6 +122,14 @@ export const WalletProvider = ({ children }) => {
   };
 
   const handleConnect = async (type) => {
+    if (authInFlightRef.current) {
+      const err = new Error('Authentication already in progress. Please wait.');
+      setAuthError(err.message);
+      throw err;
+    }
+    authInFlightRef.current = true;
+    const attemptId = ++authAttemptRef.current;
+    const isStale = () => attemptId !== authAttemptRef.current;
     setAuthError('');
     setAuthStatus('connecting');
     setLastWalletType(type);
@@ -132,6 +153,7 @@ export const WalletProvider = ({ children }) => {
       if (result && result.address) {
         // Secure flow: request challenge -> wallet signature popup -> backend verify -> Firebase custom token.
         await authenticateWallet(result.address, result.type);
+        if (isStale()) throw new Error('Authentication attempt was superseded. Please try again.');
         // Read verified claims after Firebase sign-in to avoid redirect race.
         const current = auth.currentUser;
         let verifiedWallet = result.address;
@@ -161,9 +183,13 @@ export const WalletProvider = ({ children }) => {
         setAuthReady(true);
         setModalOpen(false);
       } else {
-        setAuthStatus('disconnected');
+        if (!isStale()) setAuthStatus('disconnected');
       }
     } catch (error) {
+      if (isStale()) {
+        // Stale attempt: do not overwrite newer auth state.
+        throw error;
+      }
       console.error("Connection/authentication failed", error);
       const message = error?.message || 'Authentication failed';
       setAuthError(message);
@@ -171,11 +197,15 @@ export const WalletProvider = ({ children }) => {
       // Ensure no partial insecure session (no Firebase auth). Keep last wallet type for retry.
       try { await logoutWalletAuth(); } catch (_) {}
       setFirebaseUser(null);
-      // Keep walletAddress/walletType empty? No: preserve nothing that implies auth; keep lastWalletType for retry.
+      // Preserve nothing that implies auth; keep lastWalletType for retry.
       setWalletAddress('');
       setWalletType('');
       setConnectedWallets([]);
       throw error;
+    } finally {
+      if (attemptId === authAttemptRef.current) {
+        authInFlightRef.current = false;
+      }
     }
   };
 
@@ -184,13 +214,16 @@ export const WalletProvider = ({ children }) => {
     const activeAddress = typeof walletAddress === 'string' ? walletAddress : walletAddress?.address;
     const targetAddress = addressToDisconnect || activeAddress;
     if (!targetAddress && !firebaseUser) return;
+    authAttemptRef.current += 1; // invalidate any in-flight auth
+    authInFlightRef.current = false;
     try { await logoutWalletAuth(); } catch (_) {}
     setFirebaseUser(null);
     setConnectedWallets([]);
     setWalletAddress('');
     setWalletType('');
+    setAuthError('');
     setAuthStatus('disconnected');
-    sessionStorage.clear();
+    try { sessionStorage.clear(); } catch (_) {}
   };
 
   const switchWallet = async (address) => {

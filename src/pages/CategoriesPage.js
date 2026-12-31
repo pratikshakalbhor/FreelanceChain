@@ -1,14 +1,14 @@
 /* global BigInt */
 import React, { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { 
-  Zap, 
-  Brain, 
-  Layout, 
-  Globe, 
-  PenTool, 
-  Video, 
-  Music, 
+import {
+  Zap,
+  Brain,
+  Layout,
+  Globe,
+  PenTool,
+  Video,
+  Music,
   BarChart,
   ArrowRight,
   LayoutGrid,
@@ -58,7 +58,7 @@ export default function CategoriesPage() {
   const [minPrice, setMinPrice] = useState("");
   const [maxPrice, setMaxPrice] = useState("");
   const [maxDelivery, setMaxDelivery] = useState("");
-  
+
   const categoryParam = searchParams.get('category') || "All Categories";
   const [activeCategory, setActiveCategory] = useState(categoryParam);
 
@@ -93,8 +93,8 @@ export default function CategoriesPage() {
   // Filter jobs by category
   const filteredJobs = jobs.filter(job => {
     if (activeCategory === "All Categories") return true;
-    
-    // In our simplified system, we'll map job titles/descriptions to categories 
+
+    // In our simplified system, we'll map job titles/descriptions to categories
     const num = Number(job.id) || 0;
     const cat = CATEGORIES.find(c => c.id !== 'all' && (num % (CATEGORIES.length-1)) === (Number(c.id)-1))?.name;
     return cat === activeCategory;
@@ -109,14 +109,14 @@ export default function CategoriesPage() {
 
 
       <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '32px' }}>
-        <button 
+        <button
           onClick={() => navigate(-1)}
           style={{
             background: 'rgba(255,255,255,0.05)',
             border: '1px solid rgba(255,255,255,0.1)',
             borderRadius: '10px',
             padding: '8px',
-            color: '#fff',
+            color: '#071F29',
             cursor: 'pointer',
             display: 'flex',
             alignItems: 'center',
@@ -126,7 +126,7 @@ export default function CategoriesPage() {
           <ChevronLeft size={20} />
         </button>
         <div>
-          <h1 style={{ color: '#fff', fontSize: '1.5rem', fontWeight: 800, margin: 0 }}>Explore Markets</h1>
+          <h1 style={{ color: '#071F29', fontSize: '1.5rem', fontWeight: 800, margin: 0 }}>Explore Markets</h1>
           <p style={{ color: 'rgba(255,255,255,0.4)', fontSize: '0.85rem' }}>Browse services by professional category</p>
         </div>
       </div>
@@ -146,7 +146,7 @@ export default function CategoriesPage() {
         ))}
       </div>
 
-      <div style={{ marginBottom: 24, background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.06)", borderRadius: 16, padding: 16 }}>
+      <div style={{ marginBottom: 24, background: "#FFFFFF", border: "1px solid #DCE6E2", borderRadius: 16, padding: 16 }}>
         <div style={{ display:"flex", justifyContent:"space-between", gap:12, flexWrap:"wrap", alignItems:"center", marginBottom: 12 }}>
           <h3 style={{ color:'#fff', margin:0 }}>Published Freelancer Gigs</h3>
           <div style={{ display:"flex", gap:8, flexWrap:"wrap" }}>
@@ -207,10 +207,10 @@ export default function CategoriesPage() {
 
       {/* Main Grid Section */}
       <div className="services-section-header" style={{ marginBottom: '24px' }}>
-        <h3 style={{ color: '#fff', fontSize: '1.2rem', display: 'flex', alignItems: 'center', gap: '10px' }}>
+        <h3 style={{ color: '#071F29', fontSize: '1.2rem', display: 'flex', alignItems: 'center', gap: '10px' }}>
           Open On-Chain Jobs in {activeCategory} <ArrowRight size={18} color="#6366f1" />
         </h3>
-        <p style={{ color: "rgba(255,255,255,0.5)", fontSize: "0.8rem", marginTop: 6 }}>These are client-posted escrow jobs (not freelancer gig packages).</p>
+        <p style={{ color: "#52676D", fontSize: "0.8rem", marginTop: 6 }}>These are client-posted escrow jobs (not freelancer gig packages).</p>
       </div>
 
       <div className="service-grid">
@@ -221,7 +221,7 @@ export default function CategoriesPage() {
             <div style={{ color: 'rgba(255,255,255,0.4)', textAlign: 'center', gridColumn: '1/-1', padding: '40px' }}>No active jobs in this category right now.</div>
           ) : filteredJobs.map((job, index) => {
             const token = getJobToken(job);
-            
+
             // Map icons for professional look
             const iconMap = {
               "Programming & Tech": <Code2 size={48} />,
@@ -252,12 +252,12 @@ export default function CategoriesPage() {
                 className="service-card"
                 onClick={() => navigate(`/find-jobs?category=${encodeURIComponent(jobCategory === "default" ? activeCategory : jobCategory)}`)}
               >
-                <div className="service-image-container" style={{ 
+                <div className="service-image-container" style={{
                   background: `radial-gradient(circle at center, ${accentColor}15, #0f172a)`,
                   borderBottom: `1px solid ${accentColor}20`
                 }}>
-                  <div style={{ 
-                    color: accentColor, 
+                  <div style={{
+                    color: accentColor,
                     filter: `drop-shadow(0 0 15px ${accentColor}40)`,
                     display: 'flex',
                     alignItems: 'center',
@@ -284,11 +284,11 @@ export default function CategoriesPage() {
                       <div className="starting-at">Project Budget</div>
                       <div className="price-tag">{(Number(job.amount) / 10_000_000).toFixed(0)} <span>{token.symbol}</span></div>
                     </div>
-                    <button style={{ 
-                      background: `${accentColor}15`, 
-                      border: `1px solid ${accentColor}30`, 
-                      color: accentColor, 
-                      padding: '8px 16px', 
+                    <button style={{
+                      background: `${accentColor}15`,
+                      border: `1px solid ${accentColor}30`,
+                      color: accentColor,
+                      padding: '8px 16px',
                       borderRadius: '10px',
                       fontSize: '0.85rem',
                       fontWeight: 600,
@@ -305,33 +305,33 @@ export default function CategoriesPage() {
       </div>
 
       {/* Stats Section / Fiverr Style extra info */}
-      <motion.div 
+      <motion.div
         initial={{ opacity: 0 }}
         whileInView={{ opacity: 1 }}
-        style={{ 
-          marginTop: '80px', 
-          padding: '40px', 
+        style={{
+          marginTop: '80px',
+          padding: '40px',
           background: 'linear-gradient(135deg, rgba(99, 102, 241, 0.1), rgba(167, 139, 250, 0.1))',
           borderRadius: '32px',
           border: '1px solid rgba(99, 102, 241, 0.2)',
           textAlign: 'center'
         }}
       >
-        <h2 style={{ color: '#fff', marginBottom: '12px' }}>A whole world of freelance talent at your fingertips</h2>
+        <h2 style={{ color: '#071F29', marginBottom: '12px' }}>A whole world of freelance talent at your fingertips</h2>
         <p style={{ color: 'rgba(255,255,255,0.5)', maxWidth: '700px', margin: '0 auto 32px' }}>
           From logo design and web development to digital marketing and AI services, get your projects done fast with verified pros from the Stellar community.
         </p>
         <div style={{ display: 'flex', justifyContent: 'center', gap: '40px', flexWrap: 'wrap' }}>
           <div>
-            <div style={{ fontSize: '1.5rem', fontWeight: 800, color: '#fff' }}>10k+</div>
+            <div style={{ fontSize: '1.5rem', fontWeight: 800, color: '#071F29' }}>10k+</div>
             <div style={{ color: 'rgba(255,255,255,0.4)', fontSize: '0.8rem' }}>Verified Freelancers</div>
           </div>
           <div>
-            <div style={{ fontSize: '1.5rem', fontWeight: 800, color: '#fff' }}>50k+</div>
+            <div style={{ fontSize: '1.5rem', fontWeight: 800, color: '#071F29' }}>50k+</div>
             <div style={{ color: 'rgba(255,255,255,0.4)', fontSize: '0.8rem' }}>Completed Jobs</div>
           </div>
           <div>
-            <div style={{ fontSize: '1.5rem', fontWeight: 800, color: '#fff' }}>4.8/5</div>
+            <div style={{ fontSize: '1.5rem', fontWeight: 800, color: '#071F29' }}>4.8/5</div>
             <div style={{ color: 'rgba(255,255,255,0.4)', fontSize: '0.8rem' }}>Customer Satisfaction</div>
           </div>
         </div>

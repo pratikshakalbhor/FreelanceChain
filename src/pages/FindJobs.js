@@ -106,7 +106,7 @@ function Toast({ message, type = "success", onClear }) {
   const getStyle = () => {
     switch (type) {
       case "success": return { bg: "#10b981", icon: <CheckCircle2 size={18} /> };
-      case "info": return { bg: "#6366f1", icon: <Sparkles size={18} /> };
+      case "info": return { bg: "#087F5B", icon: <Sparkles size={18} /> };
       default: return { bg: "#ef4444", icon: <Zap size={18} /> };
     }
   };
@@ -124,7 +124,7 @@ function Toast({ message, type = "success", onClear }) {
         left: "50%",
         transform: "translateX(-50%)",
         background: styleConfig.bg,
-        color: "#fff",
+        color: "#071F29",
         padding: "12px 24px",
         borderRadius: "12px",
         boxShadow: "0 10px 30px rgba(0,0,0,0.3)",
@@ -149,8 +149,8 @@ function NoProfileBanner({ onNavigate }) {
       initial={{ opacity: 0, y: -10 }}
       animate={{ opacity: 1, y: 0 }}
       style={{
-        background: "linear-gradient(135deg, rgba(99,102,241,0.12), rgba(139,92,246,0.08))",
-        border: "1px solid rgba(99,102,241,0.25)",
+        background: "#DDF5E9",
+        border: "1px solid #BFE7D2",
         borderRadius: "16px",
         padding: "18px 24px",
         display: "flex",
@@ -164,36 +164,35 @@ function NoProfileBanner({ onNavigate }) {
           width: "44px",
           height: "44px",
           borderRadius: "12px",
-          background: "rgba(99,102,241,0.2)",
+          background: "#ECFDF5",
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
           flexShrink: 0,
         }}
       >
-        <Brain size={22} color="#a78bfa" />
+        <Brain size={22} color="#087F5B" />
       </div>
       <div style={{ flex: 1 }}>
-        <p style={{ color: "#c4b5fd", fontWeight: 700, margin: "0 0 4px", fontSize: "0.95rem" }}>
+        <p style={{ color: "#102A24", fontWeight: 700, margin: "0 0 4px", fontSize: "0.95rem" }}>
           âœ¨ Unlock AI Job Matching
         </p>
-        <p style={{ color: "rgba(255,255,255,0.5)", margin: 0, fontSize: "0.82rem" }}>
+        <p style={{ color: "#52676D", margin: 0, fontSize: "0.82rem" }}>
           Complete your profile with skills to get personalised match scores on every job.
         </p>
       </div>
       <button
         onClick={onNavigate}
         style={{
-          padding: "9px 20px",
-          background: "linear-gradient(135deg, #6366f1, #8b5cf6)",
+          padding: "10px 20px",
+          background: "#087F5B",
           border: "none",
           borderRadius: "10px",
-          color: "#fff",
+          color: "#FFFFFF",
           fontWeight: 700,
-          fontSize: "0.8rem",
+          fontSize: "0.82rem",
           cursor: "pointer",
           whiteSpace: "nowrap",
-          boxShadow: "0 6px 20px rgba(99,102,241,0.3)",
         }}
       >
         Complete Profile
@@ -239,7 +238,7 @@ function AIRecommendedSection({ jobs, userSkills, onOpenModal }) {
         <div>
           <h3
             style={{
-              color: "#fff",
+              color: "#071F29",
               margin: 0,
               fontSize: "1.05rem",
               fontWeight: 800,
@@ -268,13 +267,13 @@ function AIRecommendedSection({ jobs, userSkills, onOpenModal }) {
       </div>
       <p
         style={{
-          color: "rgba(255,255,255,0.4)",
+          color: "#63777D",
           margin: "0 0 18px 46px",
           fontSize: "0.8rem",
         }}
       >
         Based on your skills:{" "}
-        <span style={{ color: "#a78bfa" }}>
+        <span style={{ color: "#087F5B" }}>
           {userSkills.slice(0, 4).join(", ")}
           {userSkills.length > 4 ? ` +${userSkills.length - 4} more` : ""}
         </span>
@@ -348,7 +347,7 @@ function AIRecommendedSection({ jobs, userSkills, onOpenModal }) {
 
               <h4
                 style={{
-                  color: "#fff",
+                  color: "#071F29",
                   margin: "0 80px 10px 0",
                   fontSize: "0.97rem",
                   fontWeight: 700,
@@ -400,7 +399,7 @@ function AIRecommendedSection({ jobs, userSkills, onOpenModal }) {
                         style={{
                           fontSize: "0.65rem",
                           color: "rgba(255,255,255,0.35)",
-                          background: "rgba(255,255,255,0.04)",
+                          background: "#F9FCFA",
                           padding: "2px 8px",
                           borderRadius: "6px",
                         }}
@@ -417,7 +416,7 @@ function AIRecommendedSection({ jobs, userSkills, onOpenModal }) {
                   display: "flex",
                   alignItems: "center",
                   gap: "6px",
-                  color: "rgba(255,255,255,0.4)",
+                  color: "#63777D",
                   fontSize: "0.75rem",
                   marginTop: "10px",
                 }}
@@ -439,11 +438,11 @@ function AIRecommendedSection({ jobs, userSkills, onOpenModal }) {
           margin: "32px 0 0",
         }}
       >
-        <div style={{ flex: 1, height: "1px", background: "rgba(255,255,255,0.06)" }} />
+        <div style={{ flex: 1, height: "1px", background: "#F6FAF8" }} />
         <span style={{ color: "rgba(255,255,255,0.25)", fontSize: "0.75rem", whiteSpace: "nowrap" }}>
           All Available Jobs
         </span>
-        <div style={{ flex: 1, height: "1px", background: "rgba(255,255,255,0.06)" }} />
+        <div style={{ flex: 1, height: "1px", background: "#F6FAF8" }} />
       </div>
     </motion.div>
   );
@@ -454,7 +453,7 @@ export default function FindJobs({ jobs = [], loading, walletAddress: propWallet
   const { isDark } = useTheme();
   const { walletAddress: contextWallet, userRole } = useWallet();
   const walletAddress = propWallet || contextWallet;
-  
+
   const navigate = useNavigate();
   const [proposalModal, setProposalModal] = useState({ isOpen: false, job: null });
   const [searchParams, setSearchParams] = useSearchParams();
@@ -549,16 +548,27 @@ export default function FindJobs({ jobs = [], loading, walletAddress: propWallet
         setToast({ message: "You already applied to this job.", type: "info" });
         return;
       }
-      const jobRef = doc(db, "jobs", String(job.id));
-      await setDoc(jobRef, {
-        title: job.title, amount: job._xlm || 0, token: String(job.token || ""), client: String(job.client),
-        applicants: arrayUnion(walletAddress), updatedAt: serverTimestamp(),
-      }, { merge: true });
+      // Best-effort off-chain metadata only; on-chain/proposal record is the application source of truth.
+      try {
+        const jobRef = doc(db, "jobs", String(job.id));
+        await setDoc(jobRef, {
+          title: job.title, amount: job._xlm || 0, token: String(job.token || ""), client: String(job.client),
+          applicants: arrayUnion(walletAddress), updatedAt: serverTimestamp(),
+        }, { merge: true });
+      } catch (metaErr) {
+        console.warn("Proposal created but job metadata update was skipped:", metaErr?.code || metaErr?.message || metaErr);
+      }
       setAppliedJobIds((prev) => new Set([...prev, String(job.id)]));
       setToast({ message: "Applied. Client can review your application in My Jobs.", type: "success" });
     } catch (error) {
       console.error('Quick apply error:', error);
-      setToast({ message: "Apply failed. Please try again.", type: "error" });
+      const msg = String(error?.message || error || '');
+      if (msg.toLowerCase().includes('already')) {
+        setAppliedJobIds((prev) => new Set([...prev, String(job.id)]));
+        setToast({ message: "You already applied to this job.", type: "info" });
+      } else {
+        setToast({ message: msg || "Apply failed. Please try again.", type: "error" });
+      }
     } finally {
       setApplyingId(null);
     }
@@ -739,7 +749,7 @@ export default function FindJobs({ jobs = [], loading, walletAddress: propWallet
                     ? "linear-gradient(90deg, #34d399, #10b981)"
                     : job._matchPct >= 60
                     ? "linear-gradient(90deg, #fbbf24, #f59e0b)"
-                    : "linear-gradient(90deg, #6366f1, #8b5cf6)",
+                    : "linear-gradient(90deg, #087F5B, #10A37A)",
                 borderRadius: "3px 3px 0 0",
                 transition: "width 0.8s ease",
               }}
@@ -753,7 +763,7 @@ export default function FindJobs({ jobs = [], loading, walletAddress: propWallet
                 <span
                   style={{
                     background: "rgba(99,102,241,0.1)",
-                    color: "#a78bfa",
+                    color: "#087F5B",
                     padding: "3px 10px",
                     borderRadius: "20px",
                     fontSize: "0.7rem",
@@ -855,7 +865,7 @@ export default function FindJobs({ jobs = [], loading, walletAddress: propWallet
                 }}
               >
                 <span style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-                  <Users size={16} color="#6366f1" /> {meta.applicants} Applicants
+                  <Users size={16} color="#087F5B" /> {meta.applicants} Applicants
                 </span>
                 <span style={{ display: "flex", alignItems: "center", gap: "6px" }}>
                   <Award size={16} color="#fbbf24" /> {meta.exp}
@@ -887,9 +897,9 @@ export default function FindJobs({ jobs = [], loading, walletAddress: propWallet
                 <div
                   style={{
                     padding: "10px",
-                    background: "rgba(255,255,255,0.05)",
+                    background: "#F6FAF8",
                     borderRadius: "12px",
-                    color: "rgba(255,255,255,0.4)",
+                    color: "#63777D",
                     fontSize: "0.8rem",
                     fontWeight: 600,
                     textAlign: "center",
@@ -953,10 +963,10 @@ export default function FindJobs({ jobs = [], loading, walletAddress: propWallet
                         style={{
                           width: "100%",
                           padding: "12px",
-                          background: "linear-gradient(135deg, #6366f1, #4f46e5)",
+                          background: "linear-gradient(135deg, #087F5B, #4f46e5)",
                           border: "none",
                           borderRadius: "12px",
-                          color: "#fff",
+                          color: "#071F29",
                           fontWeight: 700,
                           cursor: "pointer",
                           boxShadow: "0 10px 20px rgba(99, 102, 241, 0.2)",
@@ -978,7 +988,7 @@ export default function FindJobs({ jobs = [], loading, walletAddress: propWallet
                       background: "transparent",
                       border: `1px solid ${isDark ? "rgba(255,255,255,0.1)" : "#e2e8f0"}`,
                       borderRadius: "12px",
-                      color: isDark ? "#a78bfa" : "#7c3aed",
+                      color: isDark ? "#a78bfa" : "#087F5B",
                       fontWeight: 600,
                       cursor: "pointer",
                     }}
@@ -989,7 +999,7 @@ export default function FindJobs({ jobs = [], loading, walletAddress: propWallet
               )}
 
               <div
-                style={{ marginTop: "16px", fontSize: "0.7rem", color: "rgba(255,255,255,0.3)", textAlign: "center" }}
+                style={{ marginTop: "16px", fontSize: "0.7rem", color: "#63777D", textAlign: "center" }}
               >
                 Job ID: #{job.id} <br />
                 Client: {shortenAddr(String(job.client))}
@@ -1015,7 +1025,7 @@ export default function FindJobs({ jobs = [], loading, walletAddress: propWallet
         </p>
         <button
           onClick={() => navigate("/")}
-          style={{ padding: "12px 24px", background: "linear-gradient(135deg, #7c3aed, #4f46e5)", border: "none", borderRadius: "12px", color: "#fff", fontWeight: 700, cursor: "pointer" }}>
+          style={{ padding: "12px 24px", background: "#087F5B", border: "none", borderRadius: "12px", color: "#071F29", fontWeight: 700, cursor: "pointer" }}>
           Go to Dashboard
         </button>
       </div>
@@ -1044,11 +1054,11 @@ export default function FindJobs({ jobs = [], loading, walletAddress: propWallet
                 <button
                   onClick={() => navigate(-1)}
                   style={{
-                    background: "rgba(255,255,255,0.05)",
-                    border: "1px solid rgba(255,255,255,0.1)",
+                    background: "#F6FAF8",
+                    border: "1px solid #DCE6E2",
                     borderRadius: "10px",
                     padding: "8px",
-                    color: "#fff",
+                    color: "#071F29",
                     cursor: "pointer",
                     display: "flex",
                     alignItems: "center",
@@ -1088,14 +1098,14 @@ export default function FindJobs({ jobs = [], loading, walletAddress: propWallet
                         <Brain size={11} /> AI Active
                       </span>
                     )}
-                    {skillsLoading && (                      <span style={{ color: "rgba(255,255,255,0.3)", fontSize: "0.75rem" }}>
+                    {skillsLoading && (                      <span style={{ color: "#63777D", fontSize: "0.75rem" }}>
                         Loading AI...
                       </span>
                     )}
                   </div>
                   <p
                     style={{
-                      color: "rgba(255,255,255,0.45)",
+                      color: "#63777D",
                       fontSize: "0.95rem",
                       marginTop: "4px",
                     }}
@@ -1110,10 +1120,10 @@ export default function FindJobs({ jobs = [], loading, walletAddress: propWallet
                 onClick={onPostJob}
                 style={{
                   padding: "12px 24px",
-                  background: "rgba(99,102,241,0.15)",
-                  border: "1px solid rgba(99,102,241,0.3)",
+                  background: "#DDF5E9",
+                  border: "1px solid #9FD3BC",
                   borderRadius: "12px",
-                  color: "#a78bfa",
+                  color: "#087F5B",
                   fontWeight: 700,
                   cursor: "pointer",
                 }}
@@ -1140,7 +1150,7 @@ export default function FindJobs({ jobs = [], loading, walletAddress: propWallet
             {loading && filteredJobs.length === 0 ? (
               <div style={{ textAlign: "center", padding: "100px 0" }}>
                 <div className="spinner-large" />
-                <p style={{ marginTop: "20px", color: "rgba(255,255,255,0.4)" }}>Scanning Stellar Testnet for jobs...</p>
+                <p style={{ marginTop: "20px", color: "#63777D" }}>Scanning Stellar Testnet for jobs...</p>
               </div>
             ) : filteredJobs.length === 0 ? (
               <motion.div
@@ -1149,21 +1159,21 @@ export default function FindJobs({ jobs = [], loading, walletAddress: propWallet
                 style={{
                   textAlign: "center",
                   padding: "80px 40px",
-                  background: "rgba(255,255,255,0.02)",
+                  background: "#FFFFFF",
                   borderRadius: "20px",
                   border: "1px dashed rgba(255,255,255,0.1)",
                 }}
               >
                 <div style={{ marginBottom: "20px", display: "flex", justifyContent: "center" }}><SearchX size={56} color="#94a3b8" /></div>
-                <h3 style={{ color: "#fff", margin: "0 0 10px" }}>No matching jobs found</h3>
-                <p style={{ color: "rgba(255,255,255,0.5)", marginBottom: "24px" }}>
+                <h3 style={{ color: "#071F29", margin: "0 0 10px" }}>No matching jobs found</h3>
+                <p style={{ color: "#52676D", marginBottom: "24px" }}>
                   Try broadening your search criteria or resetting filters.
                 </p>
                 <button
                   onClick={onReset}
                   style={{
-                    background: "#6366f1",
-                    color: "#fff",
+                    background: "#087F5B",
+                    color: "#071F29",
                     border: "none",
                     padding: "10px 20px",
                     borderRadius: "10px",
@@ -1176,15 +1186,15 @@ export default function FindJobs({ jobs = [], loading, walletAddress: propWallet
               </motion.div>
             ) : (
               <div style={{ display: "flex", flexDirection: "column" }}>
-                <div style={{ 
-                  display: "flex", 
-                  justifyContent: "space-between", 
-                  alignItems: "center", 
+                <div style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
                   marginBottom: "16px",
                   padding: "0 8px"
                 }}>
-                  <span style={{ fontSize: "0.85rem", color: "rgba(255,255,255,0.4)", fontWeight: 500 }}>
-                    Showing <span style={{ color: "#fff", fontWeight: 700 }}>{filteredJobs.length}</span> of <span style={{ color: "#fff", fontWeight: 700 }}>{jobs.length}</span> total open jobs
+                  <span style={{ fontSize: "0.85rem", color: "#63777D", fontWeight: 500 }}>
+                    Showing <span style={{ color: "#071F29", fontWeight: 700 }}>{filteredJobs.length}</span> of <span style={{ color: "#071F29", fontWeight: 700 }}>{jobs.length}</span> total open jobs
                   </span>
                 </div>
 
@@ -1195,19 +1205,19 @@ export default function FindJobs({ jobs = [], loading, walletAddress: propWallet
                 </AnimatePresence>
 
                 {loading && filteredJobs.length > 0 && (
-                  <div style={{ 
-                    textAlign: "center", 
-                    padding: "24px", 
-                    display: "flex", 
-                    alignItems: "center", 
-                    justifyContent: "center", 
+                  <div style={{
+                    textAlign: "center",
+                    padding: "24px",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
                     gap: "12px",
-                    background: "rgba(255,255,255,0.02)",
+                    background: "#FFFFFF",
                     borderRadius: "16px",
                     marginTop: "16px"
                   }}>
                     <div style={{ width: "18px", height: "18px", border: "2px solid rgba(167,139,250,0.2)", borderTopColor: "#a78bfa", borderRadius: "50%", animation: "spin 0.8s linear infinite" }} />
-                    <span style={{ fontSize: "0.85rem", color: "rgba(255,255,255,0.4)", fontWeight: 500 }}>Loading more jobs from blockchain...</span>
+                    <span style={{ fontSize: "0.85rem", color: "#63777D", fontWeight: 500 }}>Loading more jobs from blockchain...</span>
                   </div>
                 )}
               </div>
@@ -1218,7 +1228,7 @@ export default function FindJobs({ jobs = [], loading, walletAddress: propWallet
             .spinner-large {
               width: 48px; height: 48px;
               border: 4px solid rgba(99,102,241,0.1);
-              border-top: 4px solid #6366f1;
+              border-top: 4px solid #087F5B;
               border-radius: 50%;
               animation: spin 1s linear infinite;
               margin: 0 auto;

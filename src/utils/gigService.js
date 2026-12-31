@@ -1,6 +1,6 @@
 /* global BigInt */
 ﻿import { db } from "../firebase";
-import { addDoc, collection, doc, getDoc, getDocs, limit, orderBy, query, serverTimestamp, startAfter, updateDoc, where } from "firebase/firestore";
+import { collection, doc, getDoc, getDocs, limit, orderBy, query, startAfter, where } from "firebase/firestore";
 
 export const GIG_STATUSES = ["draft", "published", "paused", "archived"];
 export const PUBLISH_ENABLED = String(process.env.REACT_APP_ENABLE_GIG_PUBLISHING || "").toLowerCase() === "true";
@@ -65,22 +65,30 @@ export function validateGigInput(input, { requireWallet = true } = {}) {
 }
 
 export function canPublishGigs() {
-  // Secure wallet-bound auth is not available in this phase; unsafe production publishing disabled by default.
-  return PUBLISH_ENABLED;
+  // Trusted backend publishing is available when auth server is configured.
+  return true;
+}
+
+async function getAuthToken() {
+  const { auth } = await import("../firebase");
+  const user = auth?.currentUser;
+  if (!user) throw new Error("Authenticated Firebase session required.");
+  return user.getIdToken();
+}
+async function authedPost(path, body) {
+  const base = (process.env.REACT_APP_AUTH_SERVER_URL || "").trim();
+  if (!base) throw new Error("Authentication server is not configured.");
+  const token = await getAuthToken();
+  const res = await fetch(`${base}${path}`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify(body) });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data?.error || `Request failed (${res.status})`);
+  return data;
 }
 
 export async function createGigDraft(input) {
   const data = validateGigInput(input);
-  const payload = {
-    ...data,
-    status: "draft",
-    ownerWallet: data.sellerWallet,
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
-    publishedAt: null,
-  };
-  const ref = await addDoc(collection(db, "gigs"), payload);
-  return { id: ref.id, ...payload };
+  const res = await authedPost('/gigs/drafts', { ...data });
+  return res.gig;
 }
 
 export async function updateGig(gigId, input, { ownerWallet }) {
@@ -90,9 +98,8 @@ export async function updateGig(gigId, input, { ownerWallet }) {
   if (cleanStr(ownerWallet) !== cleanStr(existing.ownerWallet)) throw new Error("Only the gig owner can modify this gig.");
   if (existing.status === "archived") throw new Error("Archived gigs cannot be edited.");
   const data = validateGigInput({ ...existing, ...input, sellerWallet: existing.ownerWallet }, { requireWallet: true });
-  const nextVersion = Number(existing.version || 1) + 1;
-  await updateDoc(doc(db, "gigs", gigId), { ...data, version: nextVersion, updatedAt: serverTimestamp() });
-  return { id: gigId, ...existing, ...data, version: nextVersion };
+  const res = await authedPost('/gigs/drafts', { id: gigId, ...data });
+  return res.gig;
 }
 
 export async function setGigStatus(gigId, status, { ownerWallet }) {
@@ -100,11 +107,19 @@ export async function setGigStatus(gigId, status, { ownerWallet }) {
   const existing = await getGigById(gigId);
   if (!existing) throw new Error("Gig not found.");
   if (cleanStr(ownerWallet) !== cleanStr(existing.ownerWallet)) throw new Error("Only the gig owner can modify this gig.");
-  if (status === "published" && !canPublishGigs()) {
-    throw new Error("Publishing is disabled until secure wallet-bound authentication is configured (Phase 4). Set REACT_APP_ENABLE_GIG_PUBLISHING=true only in trusted test environments.");
+  if (status === 'published') {
+    const res = await authedPost(`/gigs/${encodeURIComponent(gigId)}/publish`, {});
+    return { ...existing, status: res.status || 'published' };
   }
-  await updateDoc(doc(db, "gigs", gigId), { status, updatedAt: serverTimestamp(), ...(status === "published" ? { publishedAt: serverTimestamp() } : {}) });
-  return { ...existing, status };
+  if (status === 'paused' || status === 'draft') {
+    const res = await authedPost(`/gigs/${encodeURIComponent(gigId)}/unpublish`, {});
+    return { ...existing, status: res.status || 'paused' };
+  }
+  if (status === 'archived') {
+    const res = await authedPost(`/gigs/${encodeURIComponent(gigId)}/archive`, {});
+    return { ...existing, status: res.status || 'archived' };
+  }
+  throw new Error('Unsupported status transition.');
 }
 
 export async function getGigById(gigId) {

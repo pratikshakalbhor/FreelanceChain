@@ -100,7 +100,7 @@ export default function ViewProposalsModal({
 
   const pending = proposals.filter((p) => p.status === "pending");
   const accepted = proposals.filter((p) => p.status === "accepted");
-  
+
 
 
   const StatusBadge = ({ status }) => {
@@ -154,13 +154,13 @@ export default function ViewProposalsModal({
               width: "40px", height: "40px", borderRadius: "50%",
               background: `linear-gradient(135deg, hsl(${(proposal.freelancerAddress?.charCodeAt(2) || 200) * 5 % 360}, 70%, 50%), hsl(${(proposal.freelancerAddress?.charCodeAt(3) || 100) * 5 % 360}, 80%, 40%))`,
               display: "flex", alignItems: "center", justifyContent: "center",
-              color: "#fff", fontWeight: 800, fontSize: "0.85rem",
+              color: "#071F29", fontWeight: 800, fontSize: "0.85rem",
               flexShrink: 0,
             }}>
               {proposal.freelancerAddress?.slice(0, 2).toUpperCase()}
             </div>
             <div>
-              <div style={{ color: "#fff", fontWeight: 700, fontSize: "0.9rem" }}>
+              <div style={{ color: "#071F29", fontWeight: 700, fontSize: "0.9rem" }}>
                 {shortenAddr(proposal.freelancerAddress)}
               </div>
               <div style={{ color: "rgba(255,255,255,0.35)", fontSize: "0.72rem", marginTop: "2px" }}>
@@ -174,7 +174,7 @@ export default function ViewProposalsModal({
             <div style={{ color: "#34d399", fontFamily: "'JetBrains Mono', monospace", fontWeight: 800, fontSize: "1rem" }}>
               {proposal.bidAmount} XLM
             </div>
-            <div style={{ color: "rgba(255,255,255,0.4)", fontSize: "0.72rem", display: "flex", alignItems: "center", gap: "4px", justifyContent: "flex-end", marginTop: "2px" }}>
+            <div style={{ color: "#63777D", fontSize: "0.72rem", display: "flex", alignItems: "center", gap: "4px", justifyContent: "flex-end", marginTop: "2px" }}>
               <Clock size={11} />
               {proposal.deliveryDays <= 3 ? "1–3 days"
                 : proposal.deliveryDays <= 7 ? "3–7 days"
@@ -189,7 +189,7 @@ export default function ViewProposalsModal({
           {/* Expand Button */}
           <button
             onClick={() => setExpandedId(isExpanded ? null : proposal.id)}
-            style={{ background: "transparent", border: "none", color: "rgba(255,255,255,0.3)", cursor: "pointer", padding: "4px" }}
+            style={{ background: "transparent", border: "none", color: "#63777D", cursor: "pointer", padding: "4px" }}
           >
             {isExpanded ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
           </button>
@@ -210,7 +210,7 @@ export default function ViewProposalsModal({
               }}>
                 {/* Cover Letter */}
                 <div style={{
-                  color: "rgba(255,255,255,0.3)", fontSize: "0.72rem",
+                  color: "#63777D", fontSize: "0.72rem",
                   fontWeight: 600, textTransform: "uppercase",
                   letterSpacing: "0.5px", marginBottom: "8px",
                   display: "flex", alignItems: "center", gap: "6px",
@@ -218,11 +218,11 @@ export default function ViewProposalsModal({
                   <MessageSquare size={12} /> Cover Letter
                 </div>
                 <p style={{
-                  color: "rgba(255,255,255,0.75)",
+                  color: "#203C42",
                   fontSize: "0.875rem", lineHeight: 1.65,
                   margin: "0 0 16px",
                   padding: "14px",
-                  background: "rgba(255,255,255,0.03)",
+                  background: "#FFFFFF",
                   borderRadius: "10px",
                   border: "1px solid rgba(255,255,255,0.05)",
                 }}>
@@ -239,7 +239,7 @@ export default function ViewProposalsModal({
                         flex: 1, padding: "11px",
                         background: isHiring ? "rgba(16,185,129,0.15)" : "linear-gradient(135deg, #059669, #047857)",
                         border: "none", borderRadius: "10px",
-                        color: "#fff", fontWeight: 700,
+                        color: "#071F29", fontWeight: 700,
                         cursor: isHiring ? "not-allowed" : "pointer",
                         display: "flex", alignItems: "center",
                         justifyContent: "center", gap: "6px",
@@ -340,10 +340,10 @@ export default function ViewProposalsModal({
               <Users size={22} />
             </div>
             <div>
-              <h2 style={{ color: "#fff", margin: 0, fontSize: "1.2rem", fontWeight: 800 }}>
+              <h2 style={{ color: "#071F29", margin: 0, fontSize: "1.2rem", fontWeight: 800 }}>
                 Proposals
               </h2>
-              <p style={{ color: "rgba(255,255,255,0.4)", fontSize: "0.75rem", margin: "3px 0 0" }}>
+              <p style={{ color: "#63777D", fontSize: "0.75rem", margin: "3px 0 0" }}>
                 {job.title} • {proposals.length} applicant{proposals.length !== 1 ? "s" : ""}
               </p>
             </div>
@@ -361,7 +361,7 @@ export default function ViewProposalsModal({
                 {accepted.length} Hired
               </span>
             )}
-            <button onClick={onClose} style={{ background: "transparent", border: "none", color: "rgba(255,255,255,0.3)", cursor: "pointer", padding: "4px" }}>
+            <button onClick={onClose} style={{ background: "transparent", border: "none", color: "#63777D", cursor: "pointer", padding: "4px" }}>
               <X size={20} />
             </button>
           </div>
@@ -377,11 +377,11 @@ export default function ViewProposalsModal({
           display: "flex", gap: "24px",
           flexShrink: 0,
         }}>
-          <span style={{ color: "rgba(255,255,255,0.5)", fontSize: "0.78rem", display: "flex", alignItems: "center", gap: "6px" }}>
+          <span style={{ color: "#52676D", fontSize: "0.78rem", display: "flex", alignItems: "center", gap: "6px" }}>
             <DollarSign size={13} color="#34d399" />
             Your Budget: <strong style={{ color: "#34d399" }}>{(Number(job.amount) / 10_000_000).toFixed(0)} XLM</strong>
           </span>
-          <span style={{ color: "rgba(255,255,255,0.5)", fontSize: "0.78rem" }}>
+          <span style={{ color: "#52676D", fontSize: "0.78rem" }}>
             Job #{job.id}
           </span>
         </div>
@@ -389,14 +389,14 @@ export default function ViewProposalsModal({
         {/* Proposal List */}
         <div style={{ overflowY: "auto", flex: 1 }}>
           {loading ? (
-            <div style={{ textAlign: "center", padding: "60px 20px", color: "rgba(255,255,255,0.4)" }}>
+            <div style={{ textAlign: "center", padding: "60px 20px", color: "#63777D" }}>
               <div style={{ marginBottom: "12px" }}>Loading proposals...</div>
             </div>
           ) : proposals.length === 0 ? (
             <div style={{ textAlign: "center", padding: "60px 20px" }}>
               <div style={{ fontSize: "3rem", marginBottom: "12px" }}>📭</div>
-              <h3 style={{ color: "#fff", margin: "0 0 8px" }}>No proposals yet</h3>
-              <p style={{ color: "rgba(255,255,255,0.4)", fontSize: "0.85rem" }}>
+              <h3 style={{ color: "#071F29", margin: "0 0 8px" }}>No proposals yet</h3>
+              <p style={{ color: "#63777D", fontSize: "0.85rem" }}>
                 Freelancers haven't applied yet. Share the job to get more applicants!
               </p>
             </div>

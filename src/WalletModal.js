@@ -104,7 +104,7 @@ export default function WalletModal({ onClose, onConnect, busy = false, status =
       <div className="wm-modal">
         <div className="wm-header">
           <h2 className="wm-title">Connect Wallet</h2>
-          <button className="wm-close" onClick={() => !isBusy && onClose?.()} disabled={isBusy}>×</button>
+          <button className="wm-close" onClick={() => !isBusy && onClose?.()} disabled={isBusy}>✕</button>
         </div>
 
         {detecting ? (
@@ -149,7 +149,7 @@ export default function WalletModal({ onClose, onConnect, busy = false, status =
                       ) : !installed ? (
                         <span className="wm-install-badge">{isMobile ? "Install" : "Install"}</span>
                       ) : (
-                        <span className="wm-available" style={{ color: "#10b981", fontSize: "1.2rem" }}>●</span>
+                        <span className="wm-available" style={{ color: "#16845B", fontSize: "1rem", fontWeight: 700 }}>Connected</span>
                       )}
                     </div>
                   </button>

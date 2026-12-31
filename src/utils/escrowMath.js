@@ -30,6 +30,37 @@ export function formatXlm(stroops) {
   return `${stroopsToXlmString(stroops)} XLM`;
 }
 
+export function parseXlmToStroops(value) {
+  if (value === null || value === undefined) return null;
+  const raw = String(value).trim();
+  if (!raw) return null;
+  if (!/^[+]?\d+(\.\d+)?$/.test(raw)) return null;
+  const [w, f = ""] = raw.replace(/^\+/, "").split(".");
+  if (f.length > 7) return null;
+  const whole = BigInt(w || "0");
+  const frac = BigInt((f + "0000000").slice(0, 7));
+  return whole * STROOPS_PER_XLM + frac;
+}
+
+export function getNativeAvailableStroops(account) {
+  if (!account) return null;
+  const native = (account.balances || []).find((b) => b.asset_type === "native");
+  if (!native) return null;
+  const balance = parseXlmToStroops(native.balance);
+  if (balance === null) return null;
+  const sellingLiabilities = parseXlmToStroops(native.selling_liabilities || "0") ?? 0n;
+  // Stellar base reserve: (2 + subentries + sponsoring - sponsored) * 0.5 XLM
+  const subentries = Number(account.subentry_count || 0);
+  const sponsoring = Number(account.num_sponsoring || 0);
+  const sponsored = Number(account.num_sponsored || 0);
+  const reserveEntries = 2 + subentries + sponsoring - sponsored;
+  const minReserve = BigInt(Math.max(0, reserveEntries)) * 5_000_000n;
+  // Conservative fee reserve for Soroban txs (0.1 XLM).
+  const feeReserve = 1_000_000n;
+  const available = balance - sellingLiabilities - minReserve - feeReserve;
+  return available > 0n ? available : 0n;
+}
+
 export function percent(numerator, denominator) {
   const den = toBigIntAmount(denominator);
   if (den <= 0n) return 0;

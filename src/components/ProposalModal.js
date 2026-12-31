@@ -79,6 +79,10 @@ export default function ProposalModal({
   const handleSubmit = async () => {
     if (!validate()) return;
     if (!walletAddress) { setError("Connect your wallet before applying."); return; }
+    if (String(job?.client || "") === String(walletAddress)) { setError("You cannot apply to your own job."); return; }
+    const statusKey = (job?.status && typeof job.status === "object") ? Object.keys(job.status)[0] : job?.status;
+    const isOpen = statusKey === "Open" || statusKey === 0 || statusKey === "0" || statusKey === undefined;
+    if (!isOpen) { setError("This job is not open for applications."); return; }
     setLoading(true);
     try {
       const result = await createProposalIfNotExists({
@@ -154,17 +158,17 @@ export default function ProposalModal({
               <FileText size={24} />
             </div>
             <div>
-              <h2 style={{ color: "#fff", margin: 0, fontSize: "1.3rem", fontWeight: 800 }}>
+              <h2 style={{ color: "#071F29", margin: 0, fontSize: "1.3rem", fontWeight: 800 }}>
                 Submit Proposal
               </h2>
-              <p style={{ color: "rgba(255,255,255,0.4)", fontSize: "0.78rem", margin: "4px 0 0" }}>
+              <p style={{ color: "#63777D", fontSize: "0.78rem", margin: "4px 0 0" }}>
                 {job.title} • Budget: {job._xlm?.toFixed(0)} XLM
               </p>
             </div>
           </div>
           <button
             onClick={onClose}
-            style={{ background: "transparent", border: "none", color: "rgba(255,255,255,0.3)", cursor: "pointer", padding: "4px" }}
+            style={{ background: "transparent", border: "none", color: "#63777D", cursor: "pointer", padding: "4px" }}
           >
             <X size={20} />
           </button>
@@ -186,8 +190,8 @@ export default function ProposalModal({
               }}>
                 <CheckCircle size={40} color="#10b981" />
               </div>
-              <h3 style={{ color: "#fff", margin: "0 0 8px", fontSize: "1.2rem" }}>Proposal Sent! 🎉</h3>
-              <p style={{ color: "rgba(255,255,255,0.5)", fontSize: "0.9rem", margin: 0 }}>
+              <h3 style={{ color: "#071F29", margin: "0 0 8px", fontSize: "1.2rem" }}>Proposal Sent! 🎉</h3>
+              <p style={{ color: "#52676D", fontSize: "0.9rem", margin: 0 }}>
                 The client will review your proposal and get back to you.
               </p>
             </motion.div>
@@ -198,7 +202,7 @@ export default function ProposalModal({
           <>
             {/* Already Applied */}
             {checkingApplied && (
-              <div style={{ textAlign: "center", padding: "20px", color: "rgba(255,255,255,0.4)", fontSize: "0.85rem" }}>
+              <div style={{ textAlign: "center", padding: "20px", color: "#63777D", fontSize: "0.85rem" }}>
                 Checking existing applications...
               </div>
             )}
@@ -222,12 +226,12 @@ export default function ProposalModal({
                 <div style={{ marginBottom: "20px" }}>
                   <label style={{
                     display: "flex", alignItems: "center", gap: "6px",
-                    color: "rgba(255,255,255,0.7)", fontSize: "0.85rem",
+                    color: "#203C42", fontSize: "0.85rem",
                     fontWeight: 600, marginBottom: "10px"
                   }}>
                     <DollarSign size={14} color="#34d399" />
                     Your Bid (XLM)
-                    <span style={{ color: "rgba(255,255,255,0.3)", fontWeight: 400, fontSize: "0.75rem" }}>
+                    <span style={{ color: "#63777D", fontWeight: 400, fontSize: "0.75rem" }}>
                       (Client budget: {job._xlm?.toFixed(0)} XLM)
                     </span>
                   </label>
@@ -239,9 +243,9 @@ export default function ProposalModal({
                     placeholder="e.g. 250"
                     style={{
                       width: "100%", padding: "13px 16px",
-                      background: "rgba(255,255,255,0.04)",
-                      border: "1px solid rgba(255,255,255,0.1)",
-                      borderRadius: "12px", color: "#fff",
+                      background: "#F9FCFA",
+                      border: "1px solid #DCE6E2",
+                      borderRadius: "12px", color: "#071F29",
                       fontSize: "1rem", fontFamily: "'JetBrains Mono', monospace",
                       fontWeight: 700, outline: "none", boxSizing: "border-box",
                     }}
@@ -254,7 +258,7 @@ export default function ProposalModal({
                 <div style={{ marginBottom: "20px" }}>
                   <label style={{
                     display: "flex", alignItems: "center", gap: "6px",
-                    color: "rgba(255,255,255,0.7)", fontSize: "0.85rem",
+                    color: "#203C42", fontSize: "0.85rem",
                     fontWeight: 600, marginBottom: "10px"
                   }}>
                     <Clock size={14} color="#a78bfa" />
@@ -289,7 +293,7 @@ export default function ProposalModal({
                 <div style={{ marginBottom: "20px" }}>
                   <label style={{
                     display: "flex", alignItems: "center", justifyContent: "space-between",
-                    color: "rgba(255,255,255,0.7)", fontSize: "0.85rem",
+                    color: "#203C42", fontSize: "0.85rem",
                     fontWeight: 600, marginBottom: "10px"
                   }}>
                     <span>Cover Letter *</span>
@@ -307,9 +311,9 @@ export default function ProposalModal({
                     placeholder="Tell the client why you're the best fit for this job. Mention your relevant experience, approach, and what makes you stand out..."
                     style={{
                       width: "100%", padding: "14px 16px",
-                      background: "rgba(255,255,255,0.03)",
-                      border: "1px solid rgba(255,255,255,0.08)",
-                      borderRadius: "14px", color: "#fff",
+                      background: "#FFFFFF",
+                      border: "1px solid #DCE6E2",
+                      borderRadius: "14px", color: "#071F29",
                       fontSize: "0.9rem", fontFamily: "'Inter', sans-serif",
                       lineHeight: 1.6, resize: "vertical",
                       outline: "none", boxSizing: "border-box",
@@ -369,8 +373,8 @@ export default function ProposalModal({
                     style={{
                       flex: 1, padding: "14px",
                       background: "transparent",
-                      border: "1px solid rgba(255,255,255,0.1)",
-                      borderRadius: "12px", color: "rgba(255,255,255,0.6)",
+                      border: "1px solid #DCE6E2",
+                      borderRadius: "12px", color: "#52676D",
                       fontWeight: 700, cursor: "pointer",
                     }}
                   >
@@ -385,7 +389,7 @@ export default function ProposalModal({
                         ? "linear-gradient(135deg, #6366f1, #4f46e5)"
                         : "rgba(99,102,241,0.2)",
                       border: "none", borderRadius: "12px",
-                      color: "#fff", fontWeight: 800,
+                      color: "#071F29", fontWeight: 800,
                       cursor: isReady ? "pointer" : "not-allowed",
                       opacity: isReady ? 1 : 0.6,
                       boxShadow: isReady ? "0 8px 24px rgba(99,102,241,0.35)" : "none",

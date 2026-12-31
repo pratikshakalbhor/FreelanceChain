@@ -3,17 +3,47 @@
     ".read": false,
     ".write": false,
 
-    "chats": {
-      "$chatId": {
-        ".read": "auth != null && auth.token.walletAddress != null && ($chatId.beginsWith(auth.token.walletAddress + '_') || $chatId.endsWith('_' + auth.token.walletAddress))",
+    "conversations": {
+      "$conversationId": {
+        "members": {
+          "$wallet": {
+            ".read": "auth != null && auth.token.walletAddress == $wallet",
+            ".write": false
+          }
+        },
+        "meta": {
+          ".read": "auth != null && root.child('conversations/' + $conversationId + '/members/' + auth.token.walletAddress).val() == true",
+          ".write": false
+        },
         "messages": {
           ".indexOn": ["timestamp"],
           "$messageId": {
-            ".write": "auth != null && auth.token.walletAddress != null && ($chatId.beginsWith(auth.token.walletAddress + '_') || $chatId.endsWith('_' + auth.token.walletAddress)) && (!data.exists() && newData.exists()) && newData.child('senderAddress').val() == auth.token.walletAddress && newData.child('content').isString() && newData.child('content').val().length > 0 && newData.child('content').val().length <= 2000",
+            ".read": "auth != null && root.child('conversations/' + $conversationId + '/members/' + auth.token.walletAddress).val() == true",
+            ".write": "auth != null && root.child('conversations/' + $conversationId + '/members/' + auth.token.walletAddress).val() == true && !data.exists() && newData.exists() && newData.child('senderAddress').val() == auth.token.walletAddress && newData.child('content').isString() && newData.child('content').val().length > 0 && newData.child('content').val().length <= 2000 && newData.hasChildren(['content','senderAddress','timestamp','senderShort'])",
             ".validate": "newData.hasChildren(['content','senderAddress','timestamp'])"
+          }
+        },
+        "readState": {
+          "$wallet": {
+            ".read": "auth != null && root.child('conversations/' + $conversationId + '/members/' + auth.token.walletAddress).val() == true",
+            ".write": "auth != null && auth.token.walletAddress == $wallet && root.child('conversations/' + $conversationId + '/members/' + auth.token.walletAddress).val() == true && newData.hasChild('lastReadAt')"
           }
         }
       }
+    },
+
+    "userConversations": {
+      "$wallet": {
+        ".read": "auth != null && auth.token.walletAddress == $wallet",
+        "$conversationId": {
+          ".write": false
+        }
+      }
+    },
+
+    "chats": {
+      ".read": false,
+      ".write": false
     },
 
     "notifications": {

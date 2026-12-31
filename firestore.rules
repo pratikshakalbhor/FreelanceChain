@@ -49,19 +49,10 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // Proposals - deterministic ID enforced client-side; rules enforce identity/immutability basics
+    // Proposals - trusted backend only for mutations (Phase 6A/6B). Prevents forged clientAddress/ownership/decisions.
     match /proposals/{proposalId} {
       allow read: if signedIn() && (isWallet(resource.data.freelancerAddress) || isWallet(resource.data.clientAddress));
-      allow create: if signedIn()
-        && isWallet(request.resource.data.freelancerAddress)
-        && request.resource.data.freelancerAddress != request.resource.data.clientAddress
-        && request.resource.data.status == 'pending'
-        && sameNetwork(request.resource.data.network)
-        && str(request.resource.data.jobId, 1, 120)
-        && proposalId.matches('^proposal_.*');
-      // hiring status changes must not be made by arbitrary clients; block client updates except none for now
-      allow update: if false;
-      allow delete: if false;
+      allow create, update, delete: if false;
     }
 
     // Jobs - contract/indexer authoritative in general; deny direct client writes
@@ -88,12 +79,16 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // Reviews/ratings - basic owner create, immutable
+    // Reviews/ratings - trusted backend only (Phase 6C). Clients cannot forge completion/participant/rating records.
     match /reviews/{reviewId} {
       allow read: if signedIn();
-      allow create: if signedIn() && isWallet(request.resource.data.reviewerWallet)
-        && request.resource.data.rating is int && request.resource.data.rating >= 1 && request.resource.data.rating <= 5;
-      allow update, delete: if false;
+      allow create, update, delete: if false;
+    }
+
+    // Aggregated review stats - trusted backend only
+    match /review_stats/{wallet} {
+      allow read: if signedIn();
+      allow create, update, delete: if false;
     }
 
     // Notifications stored in Firestore (if used) - owner read only

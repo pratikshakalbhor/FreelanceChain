@@ -207,7 +207,7 @@ export default function ResolutionCenter({ walletAddress }) {
               : list.map((d) => <DisputeCard d={d} key={d.id} />)}
           </motion.div>
         ) : (
-          <motion.div key="detail" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.08)", borderRadius: 16, padding: 20, color: "#fff" }}>
+          <motion.div key="detail" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} style={{ background: "#FFFFFF", border: "1px solid #DCE6E2", borderRadius: 16, padding: 20, color: "#071F29" }}>
             <button className="view-details-btn" onClick={() => setSelected(null)}>Back</button>
             <h2 style={{ marginTop: 12 }}>{selectedJob.title} (Job #{selectedJob.id})</h2>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(220px,1fr))", gap: 10, marginTop: 12 }}>
@@ -224,7 +224,7 @@ export default function ResolutionCenter({ walletAddress }) {
               <div><strong>Timeout deadline:</strong> {selectedJob.dispute_raised_at ? new Date((Number(selectedJob.dispute_raised_at) + DISPUTE_TIMEOUT_SECS) * 1000).toLocaleString() : "N/A"}</div>
               <div><strong>Timeout status:</strong> {isTimeoutEligibleBy(selectedJob, nowSecState) ? "Eligible now (timeout_resolve available)" : fmtTimeLeft(selectedJob.dispute_raised_at)}</div>
             </div>
-            <div style={{ marginTop: 14, padding: 12, borderRadius: 10, background: "rgba(255,255,255,0.04)" }}>
+            <div style={{ marginTop: 14, padding: 12, borderRadius: 10, background: "#F9FCFA" }}>
               <strong>On-chain dispute reason:</strong> {selectedJob.dispute_reason || "(none / unavailable)"}
               <div style={{ marginTop: 8, fontSize: 12, opacity: 0.7 }}>On-chain reason is public. Off-chain evidence is supporting only and may be unavailable.</div>
               {selectedJob.work_url ? <div style={{ marginTop: 8 }}><strong>Submission URL (on-chain):</strong> <a href={selectedJob.work_url} target="_blank" rel="noreferrer" style={{ color: "#93c5fd" }}>{selectedJob.work_url}</a></div> : <div style={{ marginTop: 8 }}><strong>Submission URL:</strong> unavailable</div>}
@@ -261,7 +261,7 @@ export default function ResolutionCenter({ walletAddress }) {
                     </>
                   )}
 
-                  <div style={{ marginTop: 12, padding: 12, borderRadius: 10, background: "rgba(255,255,255,0.04)" }}>
+                  <div style={{ marginTop: 12, padding: 12, borderRadius: 10, background: "#F9FCFA" }}>
                     <strong>Timeout settlement preview (deterministic, non-binding until confirmed):</strong>
                     {!preview.ok ? <div style={{ color: "#fca5a5", marginTop: 6 }}>{preview.error}</div> : (
                       <div style={{ fontSize: 13, lineHeight: 1.8, marginTop: 6 }}>
@@ -285,7 +285,7 @@ export default function ResolutionCenter({ walletAddress }) {
                           {busy ? "Processing..." : "Resolve After Timeout"}
                         </button>
                       ) : (
-                        <div style={{ marginTop: 8, padding: 12, border: "1px solid rgba(255,255,255,0.15)", borderRadius: 10 }}>
+                        <div style={{ marginTop: 8, padding: 12, border: "1px solid #DCE6E2", borderRadius: 10 }}>
                           <div style={{ fontWeight: 700 }}>Confirm timeout settlement</div>
                           <div style={{ fontSize: 13, lineHeight: 1.8, marginTop: 6 }}>
                             <div>Job: #{selectedJob.id}</div>
@@ -320,7 +320,7 @@ export default function ResolutionCenter({ walletAddress }) {
                 {!confirmOpen ? (
                   <button disabled={busy} onClick={() => { const err = validateSettlement(); if (err) { setError(err); return; } setError(""); setConfirmOpen(true); }} style={{ marginTop: 12, padding: "10px 14px" }}>{busy ? "Processing..." : "Review Settlement"}</button>
                 ) : (
-                  <div style={{ marginTop: 12, padding: 12, border: "1px solid rgba(255,255,255,0.15)", borderRadius: 10 }}>
+                  <div style={{ marginTop: 12, padding: 12, border: "1px solid #DCE6E2", borderRadius: 10 }}>
                     <div style={{ fontWeight: 700, marginBottom: 8 }}>Confirm settlement</div>
                     <div style={{ fontSize: 13, lineHeight: 1.8 }}>
                       <div>Job: #{selectedJob.id}</div>

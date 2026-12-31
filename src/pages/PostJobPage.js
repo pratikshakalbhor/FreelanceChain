@@ -1,9 +1,8 @@
-import React, { useState, useMemo } from "react";
+﻿import React, { useState, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useNavigate } from "react-router-dom";
 import { useWallet } from "../WalletContext";
 import { useEscrow, unitsToStroops } from "../hooks/useEscrow";
-import { useTheme } from "../context/ThemeContext";
 import { splitStroopsEqual, stroopsToXlmString } from "../utils/escrowMath";
 import { CheckCircle2, ChevronRight, ChevronLeft, DollarSign, AlertCircle, Rocket, Shield, Plus, Trash2 } from "lucide-react";
 
@@ -11,8 +10,7 @@ const CATEGORIES = ["AI & Machine Learning", "Web Development", "Mobile Apps", "
 const EXP_LEVELS = ["Entry", "Intermediate", "Expert"];
 
 export default function PostJobPage() {
-  const { userRole } = useWallet();
-  const { isDark } = useTheme();
+  const { userRole, walletAddress, walletType, setModalOpen } = useWallet();
   const navigate = useNavigate();
   const { loading, handlePostJob, status, statusType } = useEscrow();
 
@@ -32,6 +30,13 @@ export default function PostJobPage() {
   const [policyAccepted, setPolicyAccepted] = useState(false);
   const [confirmFunding, setConfirmFunding] = useState(false);
   const [skillInput, setSkillInput] = useState("");
+  const arbiterError = (() => {
+    const v = formData.arbiter.trim();
+    if (!v) return "";
+    if (!/^G[A-Z2-7]{55}$/.test(v)) return "Enter a valid Stellar public key (starts with G, 56 characters).";
+    if (walletAddress && v === String(walletAddress)) return "Please enter a different Stellar wallet address for the arbitrator.";
+    return "";
+  })();
 
   const handleAddSkill = (e) => {
     if (e.key === "Enter" && skillInput.trim()) {
@@ -47,8 +52,10 @@ export default function PostJobPage() {
   const milestoneTotal = useMemo(() => milestones.reduce((sum, m) => sum + (Number(m.amount) || 0), 0), [milestones]);
   const milestonesValid = milestones.length >= 1 && milestones.length <= 10 && milestones.every(m => Number(m.amount) > 0);
   const isFormValid = useMemo(() => {
-    return formData.title.trim() && formData.description.trim() && formData.budget > 0 && milestonesValid && Math.abs(milestoneTotal - Number(formData.budget)) < 0.0000001 && /^G[A-Z2-7]{55}$/.test(formData.arbiter.trim());
-  }, [formData, milestonesValid, milestoneTotal]);
+    const arbiter = formData.arbiter.trim();
+    const arbiterOk = /^G[A-Z2-7]{55}$/.test(arbiter) && (!walletAddress || arbiter !== String(walletAddress));
+    return formData.title.trim() && formData.description.trim() && formData.budget > 0 && milestonesValid && Math.abs(milestoneTotal - Number(formData.budget)) < 0.0000001 && arbiterOk;
+  }, [formData, milestonesValid, milestoneTotal, walletAddress]);
 
   const syncBudgetToSingleMilestone = (budget) => {
     if (milestones.length === 1) setMilestones([{ amount: Number(budget) || 0 }]);
@@ -81,60 +88,62 @@ export default function PostJobPage() {
 
   if (userRole === "freelancer") {
     return (
-      <div style={{ padding: "100px 20px", textAlign: "center", color: isDark ? "#fff" : "#1a1a2e" }}>
-        <AlertCircle size={64} color="#f87171" style={{ marginBottom: "20px" }} />
-        <h2 style={{ fontSize: "2rem", fontWeight: 800 }}>Client Mode Required</h2>
-        <p style={{ opacity: 0.6, marginBottom: "32px", maxWidth: "400px", margin: "0 auto 32px" }}>
+      <div style={{ padding: "100px 20px", textAlign: "center", color: "#123932" }}>
+        <AlertCircle size={64} color="#B91C1C" style={{ marginBottom: "20px" }} />
+        <h2 style={{ fontSize: "2rem", fontWeight: 800, color: "#123932" }}>Client Mode Required</h2>
+        <p style={{ color: "#52676D", marginBottom: "32px", maxWidth: "420px", margin: "0 auto 32px", lineHeight: 1.7 }}>
           You are currently in Freelancer mode. Only clients can post jobs and hire freelancers.
         </p>
-        <button onClick={() => navigate("/")} style={{ padding: "12px 24px", background: "linear-gradient(135deg, #7c3aed, #4f46e5)", border: "none", borderRadius: "12px", color: "#fff", fontWeight: 700, cursor: "pointer" }}>Go to Dashboard</button>
+        <button onClick={() => navigate("/")} style={{ padding: "12px 24px", background: "#006B4D", border: "none", borderRadius: "12px", color: "#fff", fontWeight: 700, cursor: "pointer" }}>Go to Dashboard</button>
       </div>
     );
   }
 
-  const inputStyle = { width: "100%", padding: "14px 18px", borderRadius: "12px", background: isDark ? "rgba(255,255,255,0.05)" : "rgba(0,0,0,0.04)", border: isDark ? "1px solid rgba(255,255,255,0.08)" : "1px solid rgba(0,0,0,0.12)", color: isDark ? "#fff" : "#1a1a2e", outline: "none", fontSize: "1rem", transition: "all 0.2s" };
-  const labelStyle = { display: "block", fontSize: "0.85rem", fontWeight: 700, color: isDark ? "rgba(255,255,255,0.5)" : "rgba(0,0,0,0.5)", marginBottom: "8px", textTransform: "uppercase", letterSpacing: "1px" };
+  const inputStyle = { width: "100%", padding: "14px 16px", borderRadius: "12px", background: "#FFFFFF", border: "1px solid #DCE6E2", color: "#123932", outline: "none", fontSize: "1rem", boxSizing: "border-box" };
+  const labelStyle = { display: "block", fontSize: "0.82rem", fontWeight: 700, color: "#203C42", marginBottom: "8px", textTransform: "uppercase", letterSpacing: "0.6px" };
+  const cardStyle = { background: "#FFFFFF", borderRadius: "19px", padding: "28px", border: "1px solid #DCE6E2", boxShadow: "0 6px 18px rgba(7,31,41,0.04)" };
 
   return (
-    <div style={{ maxWidth: "1200px", margin: "0 auto", padding: "40px 20px" }}>
-      <div style={{ marginBottom: "40px", textAlign: "center" }}>
-        <h1 style={{ fontSize: "2.5rem", fontWeight: 800, color: isDark ? "#fff" : "#1a1a2e", marginBottom: "12px" }}>Create a New Project</h1>
-        <p style={{ color: isDark ? "rgba(255,255,255,0.5)" : "rgba(0,0,0,0.55)" }}>Hire world-class talent and secure payments with Soroban escrow</p>
+    <div style={{ maxWidth: "1200px", margin: "0 auto", padding: "32px 24px", color: "#123932" }}>
+      <div className="ds-page-header" style={{ marginBottom: "28px", borderRadius: 20, textAlign: "left" }}>
+        <p style={{ margin:"0 0 6px", color:"rgba(255,255,255,0.78)", fontSize:"0.82rem", fontWeight:700, letterSpacing:"0.06em", textTransform:"uppercase", position:"relative", zIndex:1 }}>Client workspace</p>
+        <h1 style={{ fontSize: "clamp(2rem,4vw,2.8rem)", fontWeight: 800, color: "#FFFFFF", marginBottom: "8px", letterSpacing: "-0.02em", position:"relative", zIndex:1 }}>Create a New Project</h1>
+        <p style={{ color: "rgba(255,255,255,0.84)", fontSize: "1rem", margin: 0, position:"relative", zIndex:1 }}>Hire talent and secure milestone payments with Stellar escrow.</p>
       </div>
 
-      <div style={{ display: "flex", justifyContent: "center", gap: "20px", marginBottom: "48px" }}>
+      <div style={{ display: "flex", justifyContent: "center", gap: "14px", marginBottom: "36px", flexWrap: "wrap" }}>
         {[1, 2, 3].map((num) => (
           <div key={num} style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-            <div style={{ width: "36px", height: "36px", borderRadius: "50%", background: step >= num ? "linear-gradient(135deg, #7c3aed, #4f46e5)" : "rgba(255,255,255,0.05)", display: "flex", alignItems: "center", justifyContent: "center", color: "#fff", fontWeight: 800, boxShadow: step === num ? "0 0 20px rgba(124, 58, 237, 0.4)" : "none", transition: "all 0.3s" }}>
+            <div style={{ width: "36px", height: "36px", borderRadius: "50%", background: step >= num ? "#047234" : "#EAF4EF", display: "flex", alignItems: "center", justifyContent: "center", color: step >= num ? "#FFFFFF" : "#52676D", fontWeight: 800, border: step >= num ? "1px solid #006B4D" : "1px solid #DCE6E2" }}>
               {step > num ? <CheckCircle2 size={20} /> : num}
             </div>
-            <span style={{ fontWeight: 700, fontSize: "0.9rem", color: step >= num ? (isDark ? "#fff" : "#1a1a2e") : "rgba(255,255,255,0.3)" }}>{num === 1 ? "Details" : num === 2 ? "Preview" : "Confirm"}</span>
-            {num < 3 && <div style={{ width: "40px", height: "2px", background: "rgba(255,255,255,0.1)" }} />}
+            <span style={{ fontWeight: 700, fontSize: "0.9rem", color: step >= num ? "#071F29" : "#63777D" }}>{num === 1 ? "Details" : num === 2 ? "Preview" : "Confirm"}</span>
+            {num < 3 && <div style={{ width: "40px", height: "2px", background: step > num ? "#006B4D" : "#DCE6E2" }} />}
           </div>
         ))}
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: step === 2 ? "1fr" : "1.4fr 1fr", gap: "40px", alignItems: "start" }}>
-        <div style={{ background: isDark ? "rgba(255,255,255,0.03)" : "rgba(255,255,255,0.95)", borderRadius: "24px", padding: "32px", border: isDark ? "1px solid rgba(255,255,255,0.06)" : "1px solid rgba(0,0,0,0.08)", boxShadow: "0 20px 40px rgba(0,0,0,0.2)" }}>
+      <div style={{ display: "grid", gridTemplateColumns: step === 2 ? "1fr" : "minmax(0,1.8fr) minmax(300px,0.9fr)", gap: "24px", alignItems: "start" }}>
+        <div style={cardStyle}>
           <AnimatePresence mode="wait">
             {step === 1 && (
               <motion.div initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 20 }}>
-                <div style={{ display: "grid", gap: "24px" }}>
+                <div style={{ display: "grid", gap: "22px" }}>
                   <div>
                     <label style={labelStyle}>Project Title</label>
                     <input placeholder="e.g. Build a Web3 Dashboard for Stellar" value={formData.title} onChange={(e) => setFormData({ ...formData, title: e.target.value })} style={inputStyle} />
                   </div>
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "20px" }}>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px,1fr))", gap: "18px" }}>
                     <div>
                       <label style={labelStyle}>Category</label>
                       <select value={formData.category} onChange={(e) => setFormData({ ...formData, category: e.target.value })} style={{ ...inputStyle, cursor: "pointer" }}>
-                        {CATEGORIES.map(c => <option key={c} value={c} style={{ background: isDark ? "#0f172a" : "#ffffff", color: isDark ? "#ffffff" : "#1a1a2e" }}>{c}</option>)}
+                        {CATEGORIES.map(c => <option key={c} value={c} style={{ background: "#FFFFFF", color: "#123932" }}>{c}</option>)}
                       </select>
                     </div>
                     <div>
                       <label style={labelStyle}>Experience Level</label>
                       <select value={formData.expLevel} onChange={(e) => setFormData({ ...formData, expLevel: e.target.value })} style={{ ...inputStyle, cursor: "pointer" }}>
-                        {EXP_LEVELS.map(l => <option key={l} value={l} style={{ background: isDark ? "#0f172a" : "#ffffff", color: isDark ? "#ffffff" : "#1a1a2e" }}>{l}</option>)}
+                        {EXP_LEVELS.map(l => <option key={l} value={l} style={{ background: "#FFFFFF", color: "#123932" }}>{l}</option>)}
                       </select>
                     </div>
                   </div>
@@ -144,19 +153,13 @@ export default function PostJobPage() {
                   </div>
                   <div>
                     <label style={labelStyle}>Skills (optional)</label>
-                    <input
-                      placeholder="Type a skill and press Enter"
-                      value={skillInput}
-                      onChange={(e) => setSkillInput(e.target.value)}
-                      onKeyDown={handleAddSkill}
-                      style={inputStyle}
-                    />
+                    <input placeholder="Type a skill and press Enter" value={skillInput} onChange={(e) => setSkillInput(e.target.value)} onKeyDown={handleAddSkill} style={inputStyle} />
                     {formData.skills.length > 0 && (
                       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 10 }}>
                         {formData.skills.map((skill) => (
-                          <span key={skill} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "6px 10px", borderRadius: 999, background: "rgba(99,102,241,0.12)", color: "#c4b5fd", fontSize: "0.78rem", fontWeight: 600 }}>
+                          <span key={skill} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "6px 10px", borderRadius: 999, background: "#ECFDF5", color: "#047234", fontSize: "0.78rem", fontWeight: 600, border: "1px solid #D7EEE3" }}>
                             {skill}
-                            <button type="button" onClick={() => removeSkill(skill)} style={{ background: "none", border: "none", color: "#c4b5fd", cursor: "pointer", padding: 0, lineHeight: 1 }}>×</button>
+                            <button type="button" onClick={() => removeSkill(skill)} style={{ background: "none", border: "none", color: "#047234", cursor: "pointer", padding: 0, lineHeight: 1 }}>×</button>
                           </span>
                         ))}
                       </div>
@@ -164,8 +167,9 @@ export default function PostJobPage() {
                   </div>
                   <div>
                     <label style={labelStyle}>Arbitrator Address (required)</label>
-                    <input placeholder="G... Stellar public key" value={formData.arbiter} onChange={(e) => setFormData({ ...formData, arbiter: e.target.value.trim() })} style={inputStyle} />
-                    <p style={{ marginTop: 8, fontSize: "0.78rem", color: isDark ? "rgba(255,255,255,0.45)" : "rgba(0,0,0,0.55)" }}>The arbitrator can resolve disputes on-chain. They cannot be the client or assigned freelancer. Timeout policy (MVP): before timeout only arbitrator resolves; after 7 days, unsubmitted milestone refunds client; submitted disputed milestone splits 50/50 and future unsubmitted milestones refund to client (remainder to client).</p>
+                    <input placeholder="G... Stellar public key" value={formData.arbiter} onChange={(e) => setFormData({ ...formData, arbiter: e.target.value.trim() })} style={{...inputStyle, borderColor: arbiterError ? "#E7BDBD" : "#DCE6E2"}} />
+                    {arbiterError && <p style={{ marginTop: 8, fontSize: "0.8rem", color: "#B42318", lineHeight: 1.6 }}>{arbiterError}</p>}
+                    <p style={{ marginTop: 8, fontSize: "0.8rem", color: "#52676D", lineHeight: 1.7 }}>The arbitrator can resolve disputes on-chain. They cannot be the client or assigned freelancer. Timeout policy (MVP): before timeout only arbitrator resolves; after 7 days, an unsubmitted milestone refunds the client; a submitted disputed milestone splits 50/50 and future unsubmitted milestones refund to the client (remainder to client).</p>
                   </div>
                   <div>
                     <label style={labelStyle}>Milestones (1-10)</label>
@@ -173,70 +177,78 @@ export default function PostJobPage() {
                       {milestones.map((m, i) => (
                         <div key={i} style={{ display: "grid", gridTemplateColumns: "1fr auto", gap: 10, alignItems: "center" }}>
                           <input type="number" min="0" step="0.0000001" value={m.amount} onChange={(e) => { const next = [...milestones]; next[i] = { amount: e.target.value }; setMilestones(next); }} style={inputStyle} placeholder={`Milestone ${i + 1} amount (XLM)`} />
-                          {milestones.length > 1 && <button onClick={() => setMilestones(milestones.filter((_, idx) => idx !== i))} style={{ padding: "12px", borderRadius: 10, border: "1px solid rgba(239,68,68,0.3)", background: "rgba(239,68,68,0.1)", color: "#f87171", cursor: "pointer" }}><Trash2 size={16} /></button>}
+                          {milestones.length > 1 && <button onClick={() => setMilestones(milestones.filter((_, idx) => idx !== i))} style={{ padding: "12px", borderRadius: 10, border: "1px solid #F3CFCF", background: "#FEF2F2", color: "#B91C1C", cursor: "pointer" }} aria-label="Remove milestone"><Trash2 size={16} /></button>}
                         </div>
                       ))}
-                      <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-                        {milestones.length < 10 && <button onClick={() => setMilestones([...milestones, { amount: 0 }])} style={{ padding: "10px 14px", borderRadius: 10, border: "1px solid rgba(99,102,241,0.3)", background: "rgba(99,102,241,0.1)", color: "#a78bfa", fontWeight: 700, cursor: "pointer", display: "flex", alignItems: "center", gap: 6 }}><Plus size={14} /> Add milestone</button>}<button onClick={splitEqually} style={{ padding: "10px 14px", borderRadius: 10, border: "1px solid rgba(16,185,129,0.3)", background: "rgba(16,185,129,0.08)", color: "#86efac", fontWeight: 700, cursor: "pointer" }}>Split equally</button>
-                        <div style={{ marginLeft: "auto", fontSize: "0.85rem", color: Math.abs(milestoneTotal - Number(formData.budget)) < 0.0000001 ? "#34d399" : "#f87171", fontWeight: 700 }}>
+                      <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+                        {milestones.length < 10 && <button onClick={() => setMilestones([...milestones, { amount: 0 }])} style={{ padding: "10px 14px", borderRadius: 10, border: "1px solid #BFE3CF", background: "#ECFDF5", color: "#047234", fontWeight: 700, cursor: "pointer", display: "flex", alignItems: "center", gap: 6 }}><Plus size={14} /> Add milestone</button>}
+                        <button onClick={splitEqually} style={{ padding: "10px 14px", borderRadius: 10, border: "1px solid #DCE6E2", background: "#FFFFFF", color: "#203C42", fontWeight: 700, cursor: "pointer" }}>Split equally</button>
+                        <div style={{ marginLeft: "auto", fontSize: "0.85rem", color: Math.abs(milestoneTotal - Number(formData.budget)) < 0.0000001 ? "#15803D" : "#B91C1C", fontWeight: 700 }}>
                           Milestone total: {milestoneTotal} XLM / Budget: {Number(formData.budget)} XLM
                         </div>
                       </div>
                     </div>
                   </div>
                 </div>
-                <div style={{ marginTop: "40px", display: "flex", justifyContent: "flex-end" }}>
-                  <button onClick={() => setStep(2)} disabled={!isFormValid} style={{ padding: "16px 32px", background: "linear-gradient(135deg, #7c3aed, #4f46e5)", color: "#fff", fontWeight: 800, border: "none", borderRadius: "14px", cursor: isFormValid ? "pointer" : "not-allowed", display: "flex", alignItems: "center", gap: "10px", opacity: isFormValid ? 1 : 0.5 }}>
+                <div style={{ marginTop: "32px", display: "flex", justifyContent: "flex-end" }}>
+                  <button onClick={() => setStep(2)} disabled={!isFormValid} style={{ padding: "14px 28px", background: isFormValid ? "#047234" : "#A7C7B4", color: "#fff", fontWeight: 800, border: "none", borderRadius: "12px", cursor: isFormValid ? "pointer" : "not-allowed", display: "flex", alignItems: "center", gap: "10px" }}>
                     Next: Review Preview <ChevronRight size={20} />
                   </button>
                 </div>
-                {!isFormValid && <p style={{ marginTop: 12, color: "#f87171", fontSize: "0.8rem" }}>Required: valid title/description, valid arbitrator (G...), 1-10 milestones, each &gt; 0, and milestone total must equal budget.</p>}
+                {!isFormValid && <p style={{ marginTop: 12, color: "#B91C1C", fontSize: "0.82rem" }}>Required: valid title/description, valid arbitrator (G...), 1-10 milestones, each &gt; 0, and milestone total must equal budget.</p>}
               </motion.div>
             )}
 
             {step === 2 && (
               <motion.div initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} style={{ maxWidth: "800px", margin: "0 auto" }}>
-                <div style={{ textAlign: "center", marginBottom: "32px" }}>
-                  <h2 style={{ fontSize: "1.8rem", color: isDark ? "#fff" : "#1a1a2e", fontWeight: 800 }}>Live Preview</h2>
-                  <p style={{ color: isDark ? "rgba(255,255,255,0.4)" : "rgba(0,0,0,0.5)" }}>Review the on-chain escrow terms before funding.</p>
+                <div style={{ textAlign: "center", marginBottom: "28px" }}>
+                  <h2 style={{ fontSize: "1.8rem", color: "#123932", fontWeight: 800, marginBottom: 8 }}>Live Preview</h2>
+                  <p style={{ color: "#52676D", margin: 0 }}>Review the on-chain escrow terms before funding.</p>
                 </div>
-                <div style={{ background: "rgba(255,255,255,0.04)", borderRadius: "24px", padding: "28px", border: "1px solid rgba(255,255,255,0.08)" }}>
-                  <h3 style={{ color: isDark ? "#fff" : "#1a1a2e", marginTop: 0 }}>{formData.title}</h3>
-                  <p style={{ color: isDark ? "rgba(255,255,255,0.7)" : "rgba(0,0,0,0.7)", whiteSpace: "pre-wrap" }}>{formData.description}</p>
-                  <p style={{ color: "#34d399", fontWeight: 700 }}>Total escrow: {formData.budget} XLM ({milestones.length} milestone{milestones.length > 1 ? "s" : ""})</p>
-                  <p style={{ color: isDark ? "rgba(255,255,255,0.7)" : "rgba(0,0,0,0.7)", fontSize: "0.85rem" }}><Shield size={14} style={{ verticalAlign: "middle" }} /> Arbitrator: {formData.arbiter}</p>
-                  <ul style={{ color: isDark ? "rgba(255,255,255,0.75)" : "rgba(0,0,0,0.75)" }}>
-                    {milestones.map((m, i) => <li key={i}>Milestone {i + 1}: {m.amount} XLM</li>)}
+                <div style={{ background: "#F9FCFA", borderRadius: "18px", padding: "28px", border: "1px solid #DCE6E2" }}>
+                  <h3 style={{ color: "#123932", marginTop: 0, marginBottom: 10 }}>{formData.title}</h3>
+                  <p style={{ color: "#203C42", whiteSpace: "pre-wrap", lineHeight: 1.75 }}>{formData.description}</p>
+                  <p style={{ color: "#047234", fontWeight: 700 }}>Total escrow: {formData.budget} XLM ({milestones.length} milestone{milestones.length > 1 ? "s" : ""})</p>
+                  <p style={{ color: "#203C42", fontSize: "0.9rem" }}><Shield size={14} style={{ verticalAlign: "middle", marginRight: 6 }} />Arbitrator: {formData.arbiter}</p>
+                  <ul style={{ color: "#203C42", marginBottom: 0, paddingLeft: 20 }}>
+                    {milestones.map((m, i) => <li key={i} style={{ marginBottom: 6 }}>Milestone {i + 1}: {m.amount} XLM</li>)}
                   </ul>
                 </div>
-                <div style={{ display: "flex", justifyContent: "space-between", marginTop: "48px" }}>
-                  <button onClick={() => setStep(1)} style={{ background: "transparent", border: "1px solid rgba(255,255,255,0.1)", color: isDark ? "#fff" : "#1a1a2e", padding: "14px 28px", borderRadius: "14px", fontWeight: 700, cursor: "pointer", display: "flex", alignItems: "center", gap: "10px" }}><ChevronLeft size={20} /> Edit Details</button>
-                  <button onClick={() => setStep(3)} style={{ padding: "14px 32px", background: "linear-gradient(135deg, #7c3aed, #4f46e5)", color: "#fff", fontWeight: 800, border: "none", borderRadius: "14px", cursor: "pointer" }}>Ready to Post</button>
+                <div style={{ display: "flex", justifyContent: "space-between", marginTop: "32px", gap: 12, flexWrap: "wrap" }}>
+                  <button onClick={() => setStep(1)} style={{ background: "#FFFFFF", border: "1px solid #DCE6E2", color: "#203C42", padding: "14px 24px", borderRadius: "12px", fontWeight: 700, cursor: "pointer", display: "flex", alignItems: "center", gap: "10px" }}><ChevronLeft size={20} /> Edit Details</button>
+                  <button onClick={() => setStep(3)} style={{ padding: "14px 28px", background: "#006B4D", color: "#fff", fontWeight: 800, border: "none", borderRadius: "12px", cursor: "pointer" }}>Ready to Post</button>
                 </div>
               </motion.div>
             )}
 
             {step === 3 && (
-              <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} style={{ textAlign: "center" }}>
-                <div style={{ padding: "32px", background: "rgba(16,185,129,0.1)", border: "1px dashed rgba(16,185,129,0.4)", borderRadius: "24px", marginBottom: "24px", textAlign: "left" }}>
-                  <Rocket size={40} color="#34d399" style={{ marginBottom: "16px" }} />
-                  <h2 style={{ color: isDark ? "#fff" : "#1a1a2e", fontSize: "1.5rem", fontWeight: 800, marginBottom: "12px" }}>Escrow Funding Confirmation</h2>
-                  <p style={{ color: isDark ? "rgba(255,255,255,0.75)" : "rgba(0,0,0,0.75)", lineHeight: 1.7, marginBottom: "12px" }}>
+              <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}>
+                <div style={{ padding: "28px", background: "#ECFDF5", border: "1px solid #BFE3CF", borderRadius: "18px", marginBottom: "24px", textAlign: "left" }}>
+                  <Rocket size={36} color="#047234" style={{ marginBottom: "14px" }} />
+                  <h2 style={{ color: "#123932", fontSize: "1.5rem", fontWeight: 800, marginBottom: "10px" }}>Escrow Funding Confirmation</h2>
+                  <p style={{ color: "#203C42", lineHeight: 1.75, marginBottom: "12px" }}>
                     You will lock <strong>{formData.budget} XLM</strong> in the Soroban escrow contract. Funds are released only by on-chain milestone approvals or on-chain dispute resolution/timeout.
                   </p>
-                  <p style={{ color: isDark ? "rgba(255,255,255,0.75)" : "rgba(0,0,0,0.75)", lineHeight: 1.7, marginBottom: "12px" }}>
-                    <strong>Dispute timeout policy (MVP, explicit):</strong> before timeout only the arbitrator can resolve. After 7 days, if the current milestone was not submitted, remaining escrow is refunded to client. If the current milestone was submitted, only that disputed milestone is split 50/50 (odd smallest unit to client), future unsubmitted milestones are refunded to client, and previously released funds are preserved. This is a compromise, not a fairness guarantee.
+                  <p style={{ color: "#203C42", lineHeight: 1.75, marginBottom: "12px" }}>
+                    <strong>Dispute timeout policy (MVP, explicit):</strong> before timeout only the arbitrator can resolve. After 7 days, if the current milestone was not submitted, remaining escrow is refunded to client. If the current milestone was submitted, only that disputed milestone is split 50/50 (odd smallest unit to client), future unsubmitted milestones are refunded to client, and previously released funds are preserved.
                   </p>
-                  <p style={{ color: isDark ? "rgba(255,255,255,0.6)" : "rgba(0,0,0,0.6)", fontSize: "0.85rem" }}>Arbitrator: {formData.arbiter}</p>
+                  <p style={{ color: "#52676D", fontSize: "0.86rem", margin: 0 }}>Arbitrator: <span style={{ color: "#123932", wordBreak: "break-all" }}>{formData.arbiter}</span></p>
                 </div>
-                <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
-                  <label style={{ display:"flex", gap:8, alignItems:"flex-start", color: isDark ? "#fff" : "#1a1a2e", fontSize:"0.85rem", textAlign:"left" }}><input type="checkbox" checked={policyAccepted} onChange={(e)=>setPolicyAccepted(e.target.checked)} style={{ marginTop:3 }} /><span>I understand and accept the 7-day dispute timeout policy (MVP).</span></label><label style={{ display:"flex", gap:8, alignItems:"flex-start", color: isDark ? "#fff" : "#1a1a2e", fontSize:"0.85rem", textAlign:"left" }}><input type="checkbox" checked={confirmFunding} onChange={(e)=>setConfirmFunding(e.target.checked)} style={{ marginTop:3 }} /><span>I reviewed the escrow details and authorize funding this contract.</span></label><button onClick={onSubmit} disabled={loading || !policyAccepted || !confirmFunding} style={{ padding: "20px", background: "linear-gradient(135deg, #7c3aed, #4f46e5)", color: "#fff", fontWeight: 800, fontSize: "1.1rem", border: "none", borderRadius: "16px", cursor: (loading || !policyAccepted || !confirmFunding) ? "not-allowed" : "pointer", boxShadow: "0 10px 40px rgba(124, 58, 237, 0.4)", opacity: (loading || !policyAccepted || !confirmFunding) ? 0.6 : 1 }}>
+                <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+                  <label style={{ display:"flex", gap:10, alignItems:"flex-start", color: "#203C42", fontSize:"0.9rem", textAlign:"left", lineHeight: 1.6 }}><input type="checkbox" checked={policyAccepted} onChange={(e)=>setPolicyAccepted(e.target.checked)} style={{ marginTop:4, accentColor: "#047234" }} /><span>I understand and accept the 7-day dispute timeout policy (MVP).</span></label>
+                  <label style={{ display:"flex", gap:10, alignItems:"flex-start", color: "#203C42", fontSize:"0.9rem", textAlign:"left", lineHeight: 1.6 }}><input type="checkbox" checked={confirmFunding} onChange={(e)=>setConfirmFunding(e.target.checked)} style={{ marginTop:4, accentColor: "#047234" }} /><span>I reviewed the escrow details and authorize funding this contract.</span></label>
+                  <button onClick={onSubmit} disabled={loading || !policyAccepted || !confirmFunding} style={{ padding: "16px 20px", background: (loading || !policyAccepted || !confirmFunding) ? "#A7C7B4" : "#047234", color: "#fff", fontWeight: 800, fontSize: "1.05rem", border: "none", borderRadius: "14px", cursor: (loading || !policyAccepted || !confirmFunding) ? "not-allowed" : "pointer" }}>
                     {loading ? "Waiting for wallet / confirmation..." : "Authorize & Fund Escrow"}
                   </button>
-                  <button onClick={() => setStep(2)} style={{ color: "rgba(255,255,255,0.4)", background: "none", border: "none", cursor: "pointer", fontWeight: 600 }}>Go Back</button>
+                  {!walletType && walletAddress && (
+                    <div style={{ padding: "10px 12px", borderRadius: 10, background: "#FFFBEB", border: "1px solid #F5E3A3", color: "#925600", fontSize: "0.86rem" }}>
+                      Wallet signing session unavailable. <button type="button" onClick={() => setModalOpen(true)} style={{ background: "none", border: "none", color: "#087F5B", fontWeight: 700, cursor: "pointer", textDecoration: "underline" }}>Reconnect wallet</button> before funding. Your form data will be preserved.
+                    </div>
+                  )}
+                  <button onClick={() => setStep(2)} style={{ color: "#52676D", background: "none", border: "none", cursor: "pointer", fontWeight: 600 }}>Go Back</button>
                 </div>
                 {status && (
-                  <div style={{ marginTop: "24px", padding: "12px", borderRadius: "12px", background: statusType === "error" ? "rgba(239,68,68,0.1)" : "rgba(99,102,241,0.1)", color: statusType === "error" ? "#f87171" : "#a5b4fc", border: `1px solid ${statusType === "error" ? "rgba(239,68,68,0.2)" : "rgba(99,102,241,0.2)"}` }}>{status}</div>
+                  <div style={{ marginTop: "20px", padding: "12px 14px", borderRadius: "12px", background: statusType === "error" ? "#FEF2F2" : "#ECFDF5", color: statusType === "error" ? "#B91C1C" : "#047234", border: `1px solid ${statusType === "error" ? "#F3CFCF" : "#BFE3CF"}`, textAlign: "left" }}>{status}</div>
                 )}
               </motion.div>
             )}
@@ -244,24 +256,24 @@ export default function PostJobPage() {
         </div>
 
         {step === 1 && (
-          <div style={{ display: "flex", flexDirection: "column", gap: "24px" }}>
-            <div style={{ background: "rgba(167,139,250,0.05)", border: "1px solid rgba(167,139,250,0.15)", borderRadius: "24px", padding: "28px" }}>
-              <div style={{ display: "flex", alignItems: "center", gap: "12px", marginBottom: "20px" }}><DollarSign size={24} color="#a78bfa" /><h3 style={{ color: isDark ? "#fff" : "#1a1a2e", fontSize: "1.2rem", fontWeight: 800 }}>Project Budget</h3></div>
-              <div style={{ marginBottom: "24px" }}>
-                <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "12px" }}><span style={{ color: isDark ? "rgba(255,255,255,0.4)" : "rgba(0,0,0,0.5)", fontWeight: 700 }}>{formData.budget} XLM</span><span style={{ color: "#a78bfa", fontWeight: 800 }}>Total</span></div>
-                <input type="range" min="1" max="50000" step="1" value={formData.budget} onChange={(e) => { const v = Number(e.target.value); setFormData({ ...formData, budget: v }); syncBudgetToSingleMilestone(v); }} style={{ width: "100%", height: "6px", accentColor: "#7c3aed", borderRadius: "10px", cursor: "pointer" }} />
+          <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
+            <div style={{ ...cardStyle, padding: "24px" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: "12px", marginBottom: "18px" }}><div style={{ width: 40, height: 40, borderRadius: 12, background: "#E8FAF3", display: "flex", alignItems: "center", justifyContent: "center" }}><DollarSign size={20} color="#047234" /></div><h3 style={{ color: "#123932", fontSize: "1.15rem", fontWeight: 800, margin: 0 }}>Project Budget</h3></div>
+              <div style={{ marginBottom: "18px" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "10px", gap: 10 }}><span style={{ color: "#203C42", fontWeight: 700 }}>{formData.budget} XLM</span><span style={{ color: "#047234", fontWeight: 800 }}>Total</span></div>
+                <input type="range" min="1" max="50000" step="1" value={formData.budget} onChange={(e) => { const v = Number(e.target.value); setFormData({ ...formData, budget: v }); syncBudgetToSingleMilestone(v); }} style={{ width: "100%", height: "6px", accentColor: "#047234", borderRadius: "10px", cursor: "pointer" }} />
               </div>
               <div style={{ position: "relative" }}>
-                <input type="number" value={formData.budget} onChange={(e) => { const v = Number(e.target.value); setFormData({ ...formData, budget: v }); syncBudgetToSingleMilestone(v); }} style={{ ...inputStyle, paddingLeft: "64px" }} />
-                <span style={{ position: "absolute", left: "16px", top: "50%", transform: "translateY(-50%)", color: "#34d399", fontWeight: 800 }}>XLM</span>
+                <input type="number" value={formData.budget} onChange={(e) => { const v = Number(e.target.value); setFormData({ ...formData, budget: v }); syncBudgetToSingleMilestone(v); }} style={{ ...inputStyle, paddingLeft: "68px" }} />
+                <span style={{ position: "absolute", left: "16px", top: "50%", transform: "translateY(-50%)", color: "#047234", fontWeight: 800 }}>XLM</span>
               </div>
             </div>
-            <div style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(255,255,255,0.06)", borderRadius: "24px", padding: "28px" }}>
-              <h4 style={{ color: isDark ? "#fff" : "#1a1a2e", fontWeight: 700, marginBottom: "16px" }}>Escrow Rules</h4>
-              <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "flex", flexDirection: "column", gap: "12px" }}>
-                <li style={{ fontSize: "0.85rem", color: isDark ? "rgba(255,255,255,0.6)" : "rgba(0,0,0,0.6)" }}>Full budget is locked on-chain at posting.</li>
-                <li style={{ fontSize: "0.85rem", color: isDark ? "rgba(255,255,255,0.6)" : "rgba(0,0,0,0.6)" }}>Milestone sum must exactly equal total budget.</li>
-                <li style={{ fontSize: "0.85rem", color: isDark ? "rgba(255,255,255,0.6)" : "rgba(0,0,0,0.6)" }}>Only the designated arbitrator can resolve disputes before timeout.</li>
+            <div style={{ ...cardStyle, padding: "24px" }}>
+              <h4 style={{ color: "#123932", fontWeight: 800, marginTop: 0, marginBottom: "14px" }}>Escrow Rules</h4>
+              <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "flex", flexDirection: "column", gap: "10px" }}>
+                <li style={{ fontSize: "0.9rem", color: "#203C42", lineHeight: 1.6 }}>• Full budget is locked on-chain at posting.</li>
+                <li style={{ fontSize: "0.9rem", color: "#203C42", lineHeight: 1.6 }}>• Milestone sum must exactly equal total budget.</li>
+                <li style={{ fontSize: "0.9rem", color: "#203C42", lineHeight: 1.6 }}>• Only the designated arbitrator can resolve disputes before timeout.</li>
               </ul>
             </div>
           </div>

@@ -185,61 +185,49 @@ export default function PaymentPage({ walletAddress, balance, setBalance, server
         animate="visible"
       >
         <motion.div variants={itemVariants} style={{ textAlign: 'center', marginBottom: '32px' }}>
-          <h1 style={{ fontFamily: "'Space Grotesk', sans-serif", fontSize: "clamp(1.8rem, 4vw, 2.8rem)", fontWeight: 700, letterSpacing: "-0.03em", color: isDark ? "#fff" : "#1a1a2e" }}>
-            Send <span style={{ background: "linear-gradient(135deg, #8b5cf6 0%, #3b82f6 100%)", WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent" }}>Payment</span>
+          <h1 style={{ fontFamily: "'Plus Jakarta Sans', sans-serif", fontSize: "clamp(1.8rem, 4vw, 2.4rem)", fontWeight: 700, letterSpacing: "-0.02em", color: "#102A24", margin: 0 }}>
+            Send Payment
           </h1>
-          <p style={{ color: isDark ? "rgba(255,255,255,0.6)" : "rgba(0,0,0,0.6)", marginTop: '4px' }}>
-            Secure & Fast Global Transactions
+          <p style={{ color: "#53665E", marginTop: '8px', marginBottom: 0 }}>
+            Secure and fast Stellar testnet transactions
           </p>
-          <div style={{ width: "48px", height: "3px", background: "linear-gradient(135deg, #8b5cf6, #3b82f6)", borderRadius: "2px", margin: '8px auto 0' }} />
         </motion.div>
 
         <motion.div
           className="card payment-card"
           variants={itemVariants}
-          style={{
-            background: isDark ? "rgba(255,255,255,0.04)" : "rgba(255,255,255,0.9)",
-            border: isDark ? "1px solid rgba(255,255,255,0.08)" : "1px solid rgba(0,0,0,0.08)",
-            boxShadow: isDark ? "0 25px 50px rgba(88,28,135,0.4)" : "0 4px 24px rgba(0,0,0,0.08)"
-          }}
+          style={{ background: "#FFFFFF", border: "1px solid #DCE5E0", boxShadow: "0 4px 16px rgba(16,42,36,0.04)", borderRadius: 16 }}
         >
 
           {/* Balance Display */}
           <div
             className="balance-card"
-            style={{
-              background: isDark ? "rgba(255,255,255,0.05)" : "rgba(99,102,241,0.06)",
-              border: isDark ? "1px solid rgba(255,255,255,0.08)" : "1px solid rgba(99,102,241,0.15)"
-            }}
+            style={{ background: "#F5F7F6", border: "1px solid #DCE5E0", borderRadius: 12, padding: "16px 18px" }}
           >
-            <span className="balance-label" style={{ color: isDark ? "rgba(255,255,255,0.7)" : "rgba(0,0,0,0.7)" }}>Available Balance</span>
-            <div className="balance-value-container">
-              <XLMIcon className="xlm-icon-large" style={{ color: isDark ? "#fff" : "#1a1a2e" }} />
-              <span className="balance-amount-large" style={{ color: isDark ? "#fff" : "#1a1a2e" }}>{balance}</span>
-              <span className="balance-currency" style={{ color: isDark ? "rgba(255,255,255,0.6)" : "rgba(0,0,0,0.6)" }}>XLM</span>
+            <span className="balance-label" style={{ color: "#53665E", fontSize: 14, fontWeight: 600 }}>Available Balance</span>
+            <div className="balance-value-container" style={{ marginTop: 8 }}>
+              <XLMIcon className="xlm-icon-large" style={{ color: "#087F5B" }} />
+              <span className="balance-amount-large" style={{ color: "#102A24", fontWeight: 800 }}>{balance}</span>
+              <span className="balance-currency" style={{ color: "#53665E" }}>XLM</span>
             </div>
           </div>
 
           {/* Payment Form */}
           <div className="payment-form">
             <div className="input-group">
-              <label className="input-label" style={{ color: isDark ? "rgba(255,255,255,0.7)" : "rgba(0,0,0,0.7)" }}>Receiver Address</label>
+              <label className="input-label" style={{ color: "#102A24", fontSize: 14, fontWeight: 600, marginBottom: 6, display: "block" }}>Receiver Address</label>
               <input
                 className="form-input"
                 placeholder="G..."
                 value={receiver}
                 onChange={(e) => setReceiver(e.target.value)}
                 disabled={loading}
-                style={{
-                  background: isDark ? "rgba(255,255,255,0.05)" : "rgba(0,0,0,0.04)",
-                  border: isDark ? "1px solid rgba(255,255,255,0.1)" : "1px solid rgba(0,0,0,0.12)",
-                  color: isDark ? "#fff" : "#1a1a2e"
-                }}
+                style={{ background: "#FFFFFF", border: "1px solid #DCE5E0", color: "#102A24", borderRadius: 10, padding: "12px 14px" }}
               />
             </div>
 
             <div className="input-group">
-              <label className="input-label" style={{ color: isDark ? "rgba(255,255,255,0.7)" : "rgba(0,0,0,0.7)" }}>Amount (XLM)</label>
+              <label className="input-label" style={{ color: "#102A24", fontSize: 14, fontWeight: 600, marginBottom: 6, display: "block" }}>Amount (XLM)</label>
               <input
                 className="form-input"
                 placeholder="0.00"
@@ -249,11 +237,7 @@ export default function PaymentPage({ walletAddress, balance, setBalance, server
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
                 disabled={loading}
-                style={{
-                  background: isDark ? "rgba(255,255,255,0.05)" : "rgba(0,0,0,0.04)",
-                  border: isDark ? "1px solid rgba(255,255,255,0.1)" : "1px solid rgba(0,0,0,0.12)",
-                  color: isDark ? "#fff" : "#1a1a2e"
-                }}
+                style={{ background: "#FFFFFF", border: "1px solid #DCE5E0", color: "#102A24", borderRadius: 10, padding: "12px 14px" }}
               />
             </div>
 
@@ -261,7 +245,7 @@ export default function PaymentPage({ walletAddress, balance, setBalance, server
               className="button button-primary button-large"
               onClick={sendPayment}
               disabled={loading}
-              style={{ marginTop: "12px" }}
+              style={{ marginTop: "12px", background: "#087F5B", color: "#FFFFFF", border: "none", borderRadius: 12, padding: "14px 18px", fontWeight: 700 }}
             >
               {loading ? (
                 <><span className="spinner"></span> Processing...</>
@@ -290,15 +274,15 @@ export default function PaymentPage({ walletAddress, balance, setBalance, server
               style={{
                 marginTop: "12px",
                 padding: "12px 16px",
-                background: "rgba(16,185,129,0.08)",
-                border: "1px solid rgba(16,185,129,0.2)",
+                background: "#ECFDF5",
+                border: "1px solid #BFE7D2",
                 borderRadius: "12px",
               }}
             >
-              <p style={{ color: "#6ee7b7", fontSize: "0.78rem", marginBottom: "6px", fontWeight: 600 }}>
+              <p style={{ color: "#087F5B", fontSize: "0.82rem", marginBottom: "6px", fontWeight: 700 }}>
                 Transaction Hash:
               </p>
-              <p style={{ color: "#34d399", fontSize: "0.72rem", wordBreak: "break-all", fontFamily: "monospace", margin: 0 }}>
+              <p style={{ color: "#344740", fontSize: "0.78rem", wordBreak: "break-all", fontFamily: "monospace", margin: 0 }}>
                 {txHash}
               </p>
               <a
@@ -307,7 +291,7 @@ export default function PaymentPage({ walletAddress, balance, setBalance, server
                 rel="noopener noreferrer"
                 style={{
                   display: "inline-block", marginTop: "8px",
-                  color: "#8b5cf6", fontSize: "0.78rem", fontWeight: 600,
+                  color: "#087F5B", fontSize: "0.82rem", fontWeight: 700,
                   textDecoration: "none",
                 }}
               >

@@ -194,8 +194,8 @@ export default function DisputeModal({
   if (!isOpen) return null;
 
   return (
-    <div 
-      className="dispute-modal-overlay" 
+    <div
+      className="dispute-modal-overlay"
       onClick={(e) => e.target === e.currentTarget && !loading && onClose()}
     >
       <motion.div
@@ -206,8 +206,8 @@ export default function DisputeModal({
         className="dispute-modal-content"
       >
         {/* Close Button */}
-        <button 
-          className="dispute-close-x" 
+        <button
+          className="dispute-close-x"
           onClick={onClose}
           disabled={loading}
         >
@@ -221,8 +221,8 @@ export default function DisputeModal({
           </div>
           <div>
             <h2>Raise Dispute</h2>
-            <p style={{ color: "rgba(255,255,255,0.4)", fontSize: "0.8rem", margin: 0 }}>
-              Job: <strong style={{ color: "rgba(255,255,255,0.7)" }}>{jobTitle}</strong>{" "}
+            <p style={{ color: "#63777D", fontSize: "0.8rem", margin: 0 }}>
+              Job: <strong style={{ color: "#203C42" }}>{jobTitle}</strong>{" "}
               (ID: #{jobId})
             </p>
           </div>
@@ -250,11 +250,11 @@ export default function DisputeModal({
               }}>
                 <CheckCircle size={36} color="#10b981" />
               </div>
-              <h3 style={{ color: "#fff", margin: 0 }}>Dispute Raised!</h3>
-              <p style={{ color: "rgba(255,255,255,0.5)", fontSize: "0.9rem", margin: 0 }}>
+              <h3 style={{ color: "#071F29", margin: 0 }}>Dispute Raised!</h3>
+              <p style={{ color: "#52676D", fontSize: "0.9rem", margin: 0 }}>
                 Dispute recorded. If confirmed on-chain, contract actions are blocked until arbitrator resolution or timeout settlement.
                 <br />
-                <button 
+                <button
                   onClick={() => navigate("/resolution-center")}
                   style={{
                     marginTop: "20px",
@@ -287,7 +287,7 @@ export default function DisputeModal({
             {/* Reason Grid */}
             <label style={{
               display: "block",
-              color: "rgba(255,255,255,0.7)",
+              color: "#203C42",
               fontSize: "0.85rem",
               fontWeight: 600,
               marginBottom: "12px"
@@ -312,7 +312,7 @@ export default function DisputeModal({
             {/* Description */}
             <label style={{
               display: "block",
-              color: "rgba(255,255,255,0.7)",
+              color: "#203C42",
               fontSize: "0.85rem",
               fontWeight: 600,
               marginBottom: "8px"

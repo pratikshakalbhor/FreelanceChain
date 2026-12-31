@@ -24,13 +24,13 @@ export default function GigDetailsPage() {
     })();
   }, [gigId]);
 
-  if (loading) return <div style={{ padding: 24, color: "#fff" }}>Loading gig...</div>;
+  if (loading) return <div style={{ padding: 24, color: "#071F29" }}>Loading gig...</div>;
   if (error) return <div style={{ padding: 24, color: "#f87171" }}>{error}</div>;
-  if (!gig) return <div style={{ padding: 24, color: "#fff" }}>Gig not found.</div>;
+  if (!gig) return <div style={{ padding: 24, color: "#071F29" }}>Gig not found.</div>;
 
   const selected = (gig.packages || []).find((p) => p.key === selectedKey) || gig.packages?.[0];
   const isOwner = (walletAddress || "") !== "" && (walletAddress || "") === (gig.ownerWallet || "");
-  if (gig.status !== "published" && !isOwner) return <div style={{ padding: 24, color: "#fff" }}>This gig is not available.</div>;
+  if (gig.status !== "published" && !isOwner) return <div style={{ padding: 24, color: "#071F29" }}>This gig is not available.</div>;
 
   const continueToEscrow = () => {
     try {
@@ -42,9 +42,9 @@ export default function GigDetailsPage() {
   };
 
   return (
-    <div style={{ padding: 24, maxWidth: 1100, margin: "0 auto", color: "#fff" }}>
+    <div style={{ padding: 24, maxWidth: 1100, margin: "0 auto", color: "#071F29" }}>
       <button onClick={() => navigate(-1)} style={{ marginBottom: 16 }}>Back</button>
-      <div style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.08)", borderRadius: 16, padding: 20 }}>
+      <div style={{ background: "#F9FCFA", border: "1px solid #DCE6E2", borderRadius: 16, padding: 20 }}>
         <h1 style={{ marginTop: 0 }}>{gig.title}</h1>
         <p style={{ opacity: 0.8 }}>{gig.description}</p>
         <p style={{ opacity: 0.8 }}><strong>Category:</strong> {gig.category}</p>
